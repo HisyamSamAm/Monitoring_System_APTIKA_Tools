@@ -21,7 +21,7 @@ export const mockIntegrations: IntegrationItem[] = [
     id: "wa-bot", 
     name: "WhatsApp Bot Command Center",
     category: "Messaging",
-    description: "Bot WhatsApp (Puppeteer) untuk notifikasi insiden real-time ke nomor PIC teknis OPD.",
+    description: "Bot WhatsApp (Baileys) untuk notifikasi insiden real-time ke nomor PIC teknis OPD.",
     status: "connected",
     lastSyncAt: "Baru saja",
     endpointOrTarget: "http://localhost:3005/api/send-wa",

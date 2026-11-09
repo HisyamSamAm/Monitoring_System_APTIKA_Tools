@@ -1,7 +1,9 @@
 const axios = require('axios');
 const https = require('https');
 const { PrismaClient } = require('@prisma/client');
+const { createWhatsAppNotifier } = require('../src/notifier/whatsappNotifier');
 const prisma = new PrismaClient();
+const notifier = createWhatsAppNotifier({ prisma });
 
 const NODE_NAME = "Monitor Lokal";
 let cachedNodeId = null;
@@ -36,7 +38,7 @@ async function runInChunks(items, size, worker) {
 }
 
 // Fungsi untuk mengecek SATU aplikasi
-async function checkOneApp(app, monitoringNodeId) {
+async function checkOneApp(app, monitoringNodeId, newIncidents = []) {
   if (!app.url) return;
 
   const startTime = Date.now();
@@ -132,15 +134,22 @@ async function checkOneApp(app, monitoringNodeId) {
       });
 
       if (!activeIncident) {
-        await prisma.incident.create({
+        const detectedAt = Date.now(); // t0: saat gangguan terdeteksi (titik ukur delay alerting)
+        const incident = await prisma.incident.create({
           data: {
             applicationId: app.id,
             severity: "CRITICAL",
             status: "open",
-            startedAt: new Date().toISOString(),
+            startedAt: new Date(detectedAt).toISOString(),
             cause: `Sistem pendeteksi otomatis mendeteksi ${app.name} tidak merespon (timeout/down).`,
             timeline: [],
           },
+        });
+        // Kumpulkan dulu; dikirim sebagai satu paket setelah seluruh siklus cek selesai.
+        newIncidents.push({
+          incidentId: incident.id,
+          app: { id: app.id, name: app.name, url: app.url },
+          detectedAt,
         });
       }
     }
@@ -157,9 +166,18 @@ async function runUptimeCheck() {
     const apps = await prisma.application.findMany({ where: { isActive: true } });
 
     // JALANKAN 20 APLIKASI SEKALIGUS (Konkurensi)
-    await runInChunks(apps, 20, (app) => checkOneApp(app, monitoringNodeId));
+    const newIncidents = [];
+    await runInChunks(apps, 20, (app) => checkOneApp(app, monitoringNodeId, newIncidents));
 
     console.log("✅ Pemeriksaan uptime selesai.");
+
+    // Kirim alert WhatsApp untuk insiden baru. Sengaja tidak di-await agar siklus cek
+    // berikutnya tidak tertahan kalau bot WA lambat / sedang antre.
+    if (newIncidents.length > 0) {
+      notifier
+        .notifyNewIncidents(newIncidents)
+        .catch((err) => console.error("[WA] Notifier error:", err.message));
+    }
 
     // --- START PEMBERSIHAN OTOMATIS 12 JAM ---
     const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000);
