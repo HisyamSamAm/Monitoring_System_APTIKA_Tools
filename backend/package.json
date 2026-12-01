@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "build": "npx prisma generate && npx playwright install chromium --with-deps",
-    "vercel-build": "npx prisma generate",
+    "vercel-build": "npx prisma generate && mkdir -p public && touch public/.gitkeep",
     "start": "node src/server.js",
     "test": "node --test",
     "prisma:generate": "prisma generate --schema prisma/schema.prisma",
