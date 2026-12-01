@@ -5,8 +5,10 @@
  * lewat HTTP POST {BOT}/api/send-wa, lalu mencatat hasilnya ke tabel notifications.
  *
  * Konfigurasi (backend/.env) — dibaca setiap kali dipanggil:
- *   WA_ALERT_TARGETS   Nomor / JID grup tujuan, pisahkan koma. Kosong = notifikasi WA nonaktif.
- *                      contoh: 6281234567890,120363012345678901@g.us
+ *   WA_ALERT_TARGETS   Nomor pribadi / JID grup tujuan, pisahkan koma. Kosong = notifikasi WA nonaktif.
+ *                      contoh: 082315517254,6281234567890,120363012345678901@g.us
+ *   WA_ALERT_PERSONAL  (Opsional) Daftar nomor chat pribadi tambahan, pisahkan koma.
+ *   WA_ALERT_GROUPS    (Opsional) Daftar JID grup tambahan (@g.us), pisahkan koma.
  *   WA_BOT_URL         default http://127.0.0.1:3005
  *   WA_BOT_API_KEY     isi bila bot memakai API_KEY
  *   WA_ALERT_MODE      "summary" (default: 1 pesan rekap per siklus) | "each" (1 pesan per aplikasi, untuk uji burst)
@@ -26,13 +28,97 @@ const toInt = (value, fallback) => {
 const jam = (ms) =>
   new Date(ms).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour12: false }).replace(/:/g, ".");
 
-function readConfig(env) {
-  const targets = String(env.WA_ALERT_TARGETS || "")
-    .split(",")
-    .map((s) => s.trim())
+/**
+ * Mengecek apakah string target merupakan ID Grup WhatsApp
+ */
+function isGroupTarget(target) {
+  if (!target || typeof target !== "string") return false;
+  const raw = target.trim();
+  return (
+    raw.endsWith("@g.us") ||
+    raw.includes("-") ||
+    (raw.startsWith("120363") && raw.replace(/[^0-9]/g, "").length >= 15)
+  );
+}
+
+/**
+ * Normalisasi input target (Nomor Pribadi maupun ID Grup) agar siap dikirim ke bot Baileys:
+ * - Grup: memastikan berakhiran "@g.us" (contoh: "120363012345678901@g.us")
+ * - Pribadi: menormalisasi "08..." / "+628..." menjadi "628..." (contoh: "6282315517254")
+ */
+function formatWhatsAppTarget(target) {
+  if (!target || typeof target !== "string") return null;
+  const raw = target.trim();
+  if (!raw) return null;
+
+  // 1. Jika terdeteksi sebagai Grup WhatsApp
+  if (isGroupTarget(raw)) {
+    return raw.endsWith("@g.us") ? raw : `${raw}@g.us`;
+  }
+
+  // 2. Jika sudah berformat JID personal (@s.whatsapp.net), ambil nomornya lalu normalisasi
+  const withoutDomain = raw.endsWith("@s.whatsapp.net")
+    ? raw.replace(/@s\.whatsapp\.net$/, "")
+    : raw;
+
+  let cleaned = withoutDomain.replace(/[^0-9]/g, "");
+  if (cleaned.startsWith("0")) {
+    cleaned = "62" + cleaned.slice(1);
+  } else if (cleaned.startsWith("8")) {
+    cleaned = "62" + cleaned;
+  }
+
+  if (cleaned.length < 9) return null;
+  return cleaned;
+}
+
+/**
+ * Alias fungsi jika dibutuhkan format JID lengkap (@s.whatsapp.net / @g.us)
+ */
+function formatWhatsAppJid(target) {
+  const formatted = formatWhatsAppTarget(target);
+  if (!formatted) return null;
+  return formatted.endsWith("@g.us") ? formatted : `${formatted}@s.whatsapp.net`;
+}
+
+/**
+ * Memecah string (dipisah koma, titik koma, atau baris baru) atau array
+ * menjadi daftar target unik yang sudah dinormalisasi (bisa gabungan grup & pribadi)
+ */
+function parseTargets(targets) {
+  if (!targets) return [];
+  const rawList = Array.isArray(targets)
+    ? targets
+    : String(targets).split(/[,;\n]+/);
+
+  const normalized = rawList
+    .map((item) => formatWhatsAppTarget(item))
     .filter(Boolean);
+
+  return [...new Set(normalized)];
+}
+
+function parseTargetsToJids(targets) {
+  return parseTargets(targets)
+    .map((t) => (t.endsWith("@g.us") ? t : `${t}@s.whatsapp.net`));
+}
+
+function readConfig(env) {
+  // Gabungkan WA_ALERT_TARGETS, WA_ALERT_PERSONAL, dan WA_ALERT_GROUPS bila ada
+  const combinedRaw = [
+    env.WA_ALERT_TARGETS || "",
+    env.WA_ALERT_PERSONAL || "",
+    env.WA_ALERT_GROUPS || "",
+  ]
+    .filter(Boolean)
+    .join(",");
+
+  const targets = parseTargets(combinedRaw);
+
   return {
     targets,
+    personalTargets: targets.filter((t) => !isGroupTarget(t)),
+    groupTargets: targets.filter((t) => isGroupTarget(t)),
     enabled: targets.length > 0 && env.WA_ALERTS_ENABLED !== "false",
     botUrl: (env.WA_BOT_URL || "http://127.0.0.1:3005").replace(/\/+$/, ""),
     apiKey: env.WA_BOT_API_KEY || null,
@@ -55,6 +141,18 @@ function buildSingleMessage(event) {
   return `🚨 APLIKASI DOWN [${jam(event.detectedAt)}]\n${event.app.name}\nURL: ${event.app.url}`;
 }
 
+function buildSslWarningMessage(sslEvents, { maxApps = 100, at = Date.now() } = {}) {
+  const shown = sslEvents.slice(0, maxApps);
+  const lines = shown.map((e, i) => {
+    const statusText = e.daysLeft <= 0 ? `EXPIRED (${Math.abs(e.daysLeft)} hari lalu)` : `Sisa ${e.daysLeft} hari`;
+    return `${i + 1}. ${e.app.name} — *${statusText}* (URL: ${e.app.url})`;
+  });
+  const rest = sslEvents.length - shown.length;
+  let text = `🔒 PERINGATAN SERTIFIKAT SSL! [${jam(at)}] 🔒\n\nTerdapat ${sslEvents.length} aplikasi dengan sertifikat SSL mendekati/melewati masa kedaluwarsa:\n\n${lines.join("\n")}`;
+  if (rest > 0) text += `\n\n…dan ${rest} aplikasi lainnya. Cek menu SSL Monitor di dashboard.`;
+  return text;
+}
+
 function createWhatsAppNotifier({
   prisma,
   env = process.env,
@@ -65,11 +163,20 @@ function createWhatsAppNotifier({
   let warnedDisabled = false;
 
   async function post(cfg, target, pesan, t0, asyncMode) {
+    const normalizedTarget = formatWhatsAppTarget(target) || target;
     try {
       const res = await fetchImpl(`${cfg.botUrl}/api/send-wa`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { "x-api-key": cfg.apiKey } : {}) },
-        body: JSON.stringify({ nomor: target, pesan, t0, async: asyncMode }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(cfg.apiKey ? { "x-api-key": cfg.apiKey } : {}),
+        },
+        body: JSON.stringify({
+          nomor: normalizedTarget,
+          pesan,
+          t0,
+          async: asyncMode,
+        }),
         signal: AbortSignal.timeout(cfg.timeoutMs),
       });
       if (!res.ok) return { ok: false, status: "FAILED", error: `bot membalas HTTP ${res.status}` };
@@ -80,7 +187,8 @@ function createWhatsAppNotifier({
   }
 
   /**
-   * @param {Array<{incidentId:number, app:{id:number,name:string,url:string}, detectedAt:number}>} events
+   * Mengirim notifikasi insiden aplikasi DOWN ke semua target (Grup & Chat Pribadi)
+   * @param {Array<{incidentId:number, app:{id:number,name:string,url:string}, detectedAt:number, targets?:string|string[]}>} events
    * @returns {Promise<{skipped?:string, sent?:number, failed?:number, queued?:number}>}
    */
   async function notifyNewIncidents(events) {
@@ -109,8 +217,15 @@ function createWhatsAppNotifier({
       });
 
     if (cfg.mode === "each") {
-      // Satu pesan per aplikasi. Dimasukkan ke antrean bot (async) — bot yang mengatur jeda kirim.
-      const jobs = events.flatMap((event) => cfg.targets.map((target) => ({ event, target })));
+      // Satu pesan per aplikasi ke masing-masing target (grup & pribadi)
+      const jobs = events.flatMap((event) => {
+        const eventTargets = parseTargets([
+          ...cfg.targets,
+          ...(event.targets ? parseTargets(event.targets) : []),
+        ]);
+        return eventTargets.map((target) => ({ event, target }));
+      });
+
       const CHUNK = 10;
       for (let i = 0; i < jobs.length; i += CHUNK) {
         await Promise.all(
@@ -127,24 +242,124 @@ function createWhatsAppNotifier({
       await Promise.all(
         cfg.targets.map(async (target) => {
           const result = await post(cfg, target, text, t0, false);
-          if (!result.ok) logger.error(`[WA] Gagal mengirim rekap ${events.length} aplikasi ke ${target}: ${result.error}`);
-          else logger.log(`[WA] Rekap ${events.length} aplikasi DOWN ${result.status === "QUEUED" ? "masuk antrean" : "terkirim"} ke ${target}.`);
+          const label = isGroupTarget(target) ? `Grup (${target})` : `Chat Pribadi (${target})`;
+          if (!result.ok) {
+            logger.error(`[WA] Gagal mengirim rekap ${events.length} aplikasi ke ${label}: ${result.error}`);
+          } else {
+            logger.log(`[WA] Rekap ${events.length} aplikasi DOWN ${result.status === "QUEUED" ? "masuk antrean" : "terkirim"} ke ${label}.`);
+          }
           for (const event of events) record(event, target, result);
         }),
       );
     }
 
-    try {
-      await prisma.notification.createMany({ data: rows });
-    } catch (err) {
-      logger.error("[DB] Gagal menyimpan catatan notifikasi WhatsApp:", err.message);
+    if (prisma?.notification && rows.length > 0) {
+      try {
+        await prisma.notification.createMany({ data: rows });
+      } catch (err) {
+        logger.error("[DB] Gagal menyimpan catatan notifikasi WhatsApp:", err.message);
+      }
     }
 
     const count = (status) => rows.filter((r) => r.status === status).length;
     return { sent: count("SENT"), queued: count("QUEUED"), failed: count("FAILED") };
   }
 
-  return { notifyNewIncidents };
+  /**
+   * Mengirim notifikasi peringatan sertifikat SSL ke semua target (Grup & Chat Pribadi)
+   * @param {Array<{app:{id:number,name:string,url:string}, daysLeft:number, validTo:Date}>} sslEvents
+   */
+  async function notifySslWarnings(sslEvents) {
+    if (!sslEvents?.length) return { skipped: "no-events" };
+
+    const cfg = readConfig(env);
+    if (!cfg.enabled) return { skipped: "disabled" };
+
+    const t0 = now();
+    const text = buildSslWarningMessage(sslEvents, { maxApps: cfg.maxApps, at: t0 });
+    const results = await Promise.all(
+      cfg.targets.map(async (target) => {
+        const result = await post(cfg, target, text, t0, false);
+        const label = isGroupTarget(target) ? `Grup (${target})` : `Chat Pribadi (${target})`;
+        if (!result.ok) {
+          logger.error(`[WA-SSL] Gagal mengirim peringatan SSL ke ${label}: ${result.error}`);
+        } else {
+          logger.log(`[WA-SSL] Peringatan ${sslEvents.length} SSL aplikasi terkirim ke ${label}.`);
+        }
+        return { target, ...result };
+      }),
+    );
+
+    const count = (status) => results.filter((r) => r.status === status).length;
+    return { sent: count("SENT"), queued: count("QUEUED"), failed: count("FAILED") };
+  }
+
+  /**
+   * Mengirim pesan tes manual ke target tertentu (Grup / Pribadi) atau ke default WA_ALERT_TARGETS
+   */
+  async function sendTestMessage({ targets, message } = {}) {
+    const cfg = readConfig(env);
+    const targetList = targets ? parseTargets(targets) : cfg.targets;
+
+    if (targetList.length === 0) {
+      throw new Error("Target nomor pribadi atau JID grup (@g.us) belum diisi.");
+    }
+
+    const text =
+      message ||
+      `✅ *[TEST NOTIFIKASI APTIKA]*\nWaktu: ${jam(now())}\nKoneksi WhatsApp Baileys ke Chat Pribadi & Grup berjalan normal.`;
+
+    const results = await Promise.all(
+      targetList.map(async (target) => {
+        const res = await post(cfg, target, text, now(), false);
+        return {
+          target,
+          type: isGroupTarget(target) ? "GROUP" : "PERSONAL",
+          ...res,
+        };
+      }),
+    );
+
+    return results;
+  }
+
+  /**
+   * Mengambil daftar grup yang diikuti bot dari endpoint {WA_BOT_URL}/api/groups
+   */
+  async function fetchBotGroups() {
+    const cfg = readConfig(env);
+    const res = await fetchImpl(`${cfg.botUrl}/api/groups`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(cfg.apiKey ? { "x-api-key": cfg.apiKey } : {}),
+      },
+      signal: AbortSignal.timeout(cfg.timeoutMs),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Bot merespons HTTP ${res.status} saat mengambil daftar grup`);
+    }
+    return await res.json();
+  }
+
+  return {
+    notifyNewIncidents,
+    notifySslWarnings,
+    sendTestMessage,
+    fetchBotGroups,
+    getConfig: () => readConfig(env),
+  };
 }
 
-module.exports = { createWhatsAppNotifier, buildSummaryMessage, buildSingleMessage };
+module.exports = {
+  createWhatsAppNotifier,
+  buildSummaryMessage,
+  buildSingleMessage,
+  buildSslWarningMessage,
+  isGroupTarget,
+  formatWhatsAppTarget,
+  formatWhatsAppJid,
+  parseTargets,
+  parseTargetsToJids,
+};

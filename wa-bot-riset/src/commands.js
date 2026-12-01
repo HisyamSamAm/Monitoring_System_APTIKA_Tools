@@ -14,9 +14,16 @@ export function parseCommand(text, prefixes = ['!', '/']) {
   return { name: word.toLowerCase(), args: rest.join(' ').trim() };
 }
 
-export function createCommands({ backend, adminNumbers = [], getBotInfo = () => ({}), now = () => new Date() }) {
+export function createCommands({
+  backend,
+  adminNumbers = [],
+  getBotInfo = () => ({}),
+  getGroups = async () => [],
+  now = () => new Date(),
+}) {
   const adminSet = new Set(adminNumbers);
-  const isAuthorized = (number) => Boolean(number) && adminSet.has(number);
+  // Jika ADMIN_NUMBERS kosong di .env, izinkan semua; jika diisi, cek apakah termasuk admin
+  const isAuthorized = (number) => (adminSet.size === 0 ? true : Boolean(number) && adminSet.has(number));
 
   const listApps = (title, apps, limit = 40) => {
     if (!apps.length) return `${title}\n\nTidak ada. 🎉`;
@@ -35,6 +42,8 @@ export function createCommands({ backend, adminNumbers = [], getBotInfo = () => 
         '*!down* — daftar aplikasi OFFLINE',
         '*!warning* — daftar aplikasi lambat (WARNING)',
         '*!cek <nama/url>* — cek status aplikasi tertentu',
+        '*!id* — cek JID chat / ID Grup saat ini (@g.us)',
+        '*!grup* — daftar semua grup WA yang diikuti bot',
         '*!info* — kondisi bot (koneksi, RAM, antrean)',
         '*!ping* — tes bot hidup',
       ].join('\n');
@@ -42,6 +51,31 @@ export function createCommands({ backend, adminNumbers = [], getBotInfo = () => 
 
     async ping() {
       return `🏓 pong — ${formatWib(now())}`;
+    },
+
+    async id({ jid, sender }) {
+      const isGroup = String(jid ?? '').endsWith('@g.us');
+      if (isGroup) {
+        return [
+          '📌 *Informasi ID Grup*',
+          `JID Grup: \`${jid}\``,
+          `Pengirim: ${sender ?? '-'}`,
+          '',
+          'Salin JID Grup di atas ke `WA_ALERT_TARGETS` pada file `.env` backend untuk menerima notifikasi di grup ini.',
+        ].join('\n');
+      }
+      return [
+        '📌 *Informasi Chat Pribadi*',
+        `JID: \`${jid ?? '-'}\``,
+        `Nomor: ${sender ?? '-'}`,
+      ].join('\n');
+    },
+
+    async grup() {
+      const groups = await getGroups();
+      if (!groups.length) return 'Bot belum bergabung ke grup WhatsApp mana pun.';
+      const lines = groups.map((g, idx) => `${idx + 1}. *${g.subject}*\n   ID: \`${g.id}\` (${g.participantsCount} anggota)`);
+      return `👥 *Daftar Grup WhatsApp Bot (${groups.length})*\n\n${lines.join('\n\n')}`;
     },
 
     async status() {
@@ -99,18 +133,20 @@ export function createCommands({ backend, adminNumbers = [], getBotInfo = () => 
       ].join('\n');
     },
   };
+
   const aliases = {
     menu: 'help', bantuan: 'help', start: 'help',
     ringkasan: 'status', mati: 'down', offline: 'down', lambat: 'warning',
     app: 'cek', cari: 'cek', bot: 'info',
+    idgrup: 'id', jid: 'id', groups: 'grup', listgrup: 'grup',
   };
 
   /** @returns {Promise<string|null>} teks balasan, atau null kalau perintah tidak dikenal */
-  async function run({ name, args }) {
+  async function run({ name, args, jid, sender }) {
     const handler = handlers[aliases[name] ?? name];
     if (!handler) return `Perintah *!${name}* tidak dikenal. Ketik *!help* untuk daftar perintah.`;
     try {
-      return await handler({ args });
+      return await handler({ args, jid, sender });
     } catch (err) {
       return `⚠️ Tidak bisa mengambil data dari backend monitoring (${err.message}). Coba lagi sebentar.`;
     }

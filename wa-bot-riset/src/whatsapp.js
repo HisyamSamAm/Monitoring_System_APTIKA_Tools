@@ -52,6 +52,18 @@ export class WhatsAppManager extends EventEmitter {
     this.#setState('stopped');
   }
 
+  async getGroups() {
+    if (!this.sock || this.state !== 'open') {
+      throw new Error('WhatsApp belum terhubung');
+    }
+    const groupsObj = await this.sock.groupFetchAllParticipating();
+    return Object.values(groupsObj).map((g) => ({
+      id: g.id, // contoh: 120363012345678901@g.us
+      subject: g.subject || 'Tanpa Nama',
+      participantsCount: g.participants?.length ?? 0,
+    }));
+  }
+
   waitUntilReady(ms) {
     if (this.ready) return Promise.resolve(true);
     if (!(ms > 0)) return Promise.resolve(false);

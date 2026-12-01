@@ -17,14 +17,41 @@ export function normalizeNumber(input) {
   return digits;
 }
 
-/** Nomor / JID mentah -> JID yang siap dipakai Baileys. Mengembalikan null kalau tidak valid. */
+/** Mengecek apakah string adalah JID atau ID Grup WhatsApp */
+export function isGroupJid(input) {
+  if (typeof input !== 'string') return false;
+  const t = input.trim();
+  return (
+    /^[\d-]+@g\.us$/.test(t) ||
+    t.endsWith('@g.us') ||
+    t.includes('-') ||
+    (t.startsWith('120363') && t.replace(/\D/g, '').length >= 15)
+  );
+}
+
+/**
+ * Nomor / JID mentah -> JID yang siap dipakai Baileys (Pribadi & Grup).
+ * Mengembalikan null kalau tidak valid.
+ */
 export function toJid(input) {
-  if (typeof input === 'string') {
-    const t = input.trim();
-    if (/^[\d-]+@g\.us$/.test(t)) return t; // grup
-    if (/^\d+@s\.whatsapp\.net$/.test(t)) return t; // nomor pribadi
+  if (input === undefined || input === null) return null;
+  const t = String(input).trim();
+  if (!t) return null;
+
+  // 1. Jika sudah berformat JID grup atau terdeteksi sebagai ID grup
+  if (isGroupJid(t)) {
+    const cleanGroup = t.replace(/@g\.us$/i, '');
+    return `${cleanGroup}@g.us`;
   }
-  const n = normalizeNumber(input);
+
+  // 2. Jika sudah berformat JID nomor pribadi (@s.whatsapp.net)
+  if (/^\d+@s\.whatsapp\.net$/.test(t)) {
+    const num = normalizeNumber(t.replace(/@s\.whatsapp\.net$/, ''));
+    return num ? `${num}@s.whatsapp.net` : t;
+  }
+
+  // 3. Jika berupa nomor telepon biasa (08..., +628..., 628...)
+  const n = normalizeNumber(t);
   return n ? `${n}@s.whatsapp.net` : null;
 }
 

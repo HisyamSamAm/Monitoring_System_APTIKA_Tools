@@ -28,12 +28,12 @@ export function createIncomingHandler({
 
     const sender = await resolveSenderNumber(msg, resolvePN);
     if (!commands.isAuthorized(sender)) {
-      logger.warn(`Perintah "${parsed.name}" dari nomor tidak terdaftar (${sender ?? 'tidak diketahui'}) diabaikan.`);
+      logger.warn(`Perintah "${parsed.name}" dari nomor tidak terdaftar (${sender ?? 'tidak diketahui'}) di ${jid} diabaikan.`);
       return;
     }
 
     metrics.counters.commands += 1;
-    const reply = await commands.run(parsed);
+    const reply = await commands.run({ ...parsed, jid, sender });
     if (!reply) return;
     for (const text of splitMessage(reply, maxMessageLen)) {
       queue.enqueue({ jid, text, priority: true }).catch(() => {}); // kegagalan sudah dicatat oleh onFail

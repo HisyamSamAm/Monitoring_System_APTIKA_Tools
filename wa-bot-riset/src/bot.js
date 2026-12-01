@@ -28,6 +28,10 @@ export function createBot({ config, logger, baileys, baileysLogger, normalizeMes
   const commands = createCommands({
     backend: backend ?? createBackendClient({ baseUrl: config.backendUrl }),
     adminNumbers: config.adminNumbers,
+    getGroups: () =>
+      typeof whatsapp.getGroups === 'function'
+        ? whatsapp.getGroups()
+        : Promise.resolve([]),
     getBotInfo: () => {
       const s = metrics.snapshot();
       return {
@@ -43,7 +47,10 @@ export function createBot({ config, logger, baileys, baileysLogger, normalizeMes
   });
 
   const handleIncoming = createIncomingHandler({
-    commands, queue, metrics, logger,
+    commands,
+    queue,
+    metrics,
+    logger,
     prefixes: config.prefixes,
     maxMessageLen: config.maxMessageLen,
     normalize: normalizeMessageContent,

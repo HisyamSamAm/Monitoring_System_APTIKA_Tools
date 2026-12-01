@@ -1,6 +1,7 @@
 import { UserAccount, RoleDefinition } from "@/lib/types/user";
+import { API_URL } from "@/lib/api";
 
-const API_BASE = "http://localhost:3001/api";
+const API_BASE = `${API_URL}/api`;
 
 function getAuthHeaders() {
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : "";

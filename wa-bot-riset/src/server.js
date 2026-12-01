@@ -1,133 +1,199 @@
-// API HTTP bot. Kontrak lama dipertahankan: POST /api/send-wa { nomor, pesan } -> dipakai backend & dashboard.
-import crypto from 'node:crypto';
+// Server HTTP Express untuk menerima instruksi kirim pesan WA dari backend monitoring.
 import express from 'express';
-import cors from 'cors';
-import QRCode from 'qrcode';
-import { toJid, jidToNumber } from './phone.js';
+import { toJid, isGroupJid } from './phone.js';
 import { splitMessage } from './text.js';
-
-const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
-
-function parseT0(value) {
-  if (value === undefined || value === null || value === '') return null;
-  const ms = typeof value === 'number' ? value : Date.parse(value);
-  return Number.isFinite(ms) && ms > 0 ? ms : null;
-}
-
-const STATUS_BY_CODE = { WA_NOT_CONNECTED: 503, QUEUE_FULL: 503, SEND_FAILED: 502 };
 
 export function createServer({ config, whatsapp, queue, metrics }) {
   const app = express();
-  app.disable('x-powered-by');
-  app.use(
-    cors({
-      origin: config.corsOrigins,
-      methods: ['GET', 'POST', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'x-api-key'],
-    }),
-  );
-  app.use(express.json({ limit: '200kb' }));
 
-  const waStatus = () => ({
-    state: whatsapp.state,
-    connected: whatsapp.ready,
-    number: jidToNumber(whatsapp.user?.id),
-    hasQr: Boolean(whatsapp.qr),
-    queueDepth: queue.depth,
-  });
-
-  app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'aptika-wa-bot', whatsapp: whatsapp.state }));
-
-  // Autentikasi API key (opsional; aktif kalau API_KEY diisi)
+  // Middleware CORS sederhana sesuai config.corsOrigins
   app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && (config.corsOrigins.includes('*') || config.corsOrigins.includes(origin))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    } else if (config.corsOrigins.length) {
+      res.setHeader('Access-Control-Allow-Origin', config.corsOrigins[0]);
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key, Authorization');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+
+  app.use(express.json({ limit: '1mb' }));
+
+  // Middleware proteksi API Key (bila config.apiKey diatur di .env)
+  const requireApiKey = (req, res, next) => {
     if (!config.apiKey) return next();
-    const given = req.get('x-api-key') ?? req.query.key ?? '';
-    if (crypto.timingSafeEqual(sha(given), sha(config.apiKey))) return next();
-    return res.status(401).json({ success: false, error: 'API key tidak valid' });
-  });
-
-  app.get('/api/wa/status', (_req, res) => res.json(waStatus()));
-
-  app.get('/api/metrics', (_req, res) =>
-    res.json(metrics.snapshot({ whatsapp: waStatus(), queue: { depth: queue.depth, inFlight: queue.inFlight } })),
-  );
-
-  // Halaman QR untuk pairing (berguna kalau bot jalan di server tanpa layar)
-  app.get('/qr', async (_req, res) => {
-    const page = (body) =>
-      res.type('html').send(
-        `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5">` +
-          `<title>Pairing WhatsApp</title><body style="font-family:system-ui;text-align:center;padding:2rem">${body}</body>`,
-      );
-    if (whatsapp.ready) return page('<h2>✅ WhatsApp sudah terhubung</h2>');
-    if (whatsapp.qr) {
-      const dataUrl = await QRCode.toDataURL(whatsapp.qr, { margin: 2, width: 320 });
-      const code = whatsapp.pairingCode ? `<p>Atau masukkan kode: <b style="font-size:1.6rem">${whatsapp.pairingCode}</b></p>` : '';
-      return page(
-        `<h2>Scan QR dari WhatsApp &gt; Perangkat tertaut</h2><img alt="QR" src="${dataUrl}">${code}<p>Halaman refresh otomatis.</p>`,
-      );
+    const provided =
+      req.headers['x-api-key'] ||
+      (req.headers.authorization?.startsWith('Bearer ')
+        ? req.headers.authorization.slice(7).trim()
+        : null);
+    if (provided !== config.apiKey) {
+      return res.status(401).json({ ok: false, error: 'API Key tidak valid atau kosong' });
     }
-    return page(`<h2>Menunggu QR…</h2><p>Status: ${whatsapp.state}</p>`);
-  });
+    next();
+  };
 
-  app.post('/api/send-wa', async (req, res) => {
-    const body = req.body ?? {};
-    const jid = toJid(body.nomor ?? body.to ?? body.number);
-    if (!jid) {
-      return res.status(400).json({ success: false, error: 'Field "nomor" tidak valid (contoh: 6281234567890 atau 0812xxxx)' });
-    }
-    const parts = splitMessage(body.pesan ?? body.message ?? body.text, config.maxMessageLen);
-    if (!parts.length) return res.status(400).json({ success: false, error: 'Field "pesan" wajib diisi' });
-    if (parts.length > config.maxParts) {
-      return res.status(400).json({ success: false, error: `Pesan terlalu panjang (maks ${config.maxParts} bagian)` });
-    }
-    if (!queue.hasRoom(parts.length)) {
-      return res.status(503).json({ success: false, code: 'QUEUE_FULL', error: 'Antrean pesan penuh' });
-    }
-
-    const t0 = parseT0(body.t0);
-    const jobs = parts.map((text) => queue.enqueue({ jid, text, t0 }));
-
-    if (body.async === true || req.query.async === '1') {
-      jobs.forEach((j) => j.catch(() => {}));
-      return res.status(202).json({ success: true, status: 'queued', parts: parts.length, queueDepth: queue.depth });
-    }
-
-    const settled = Promise.allSettled(jobs);
-    const timeout = new Promise((resolve) => setTimeout(() => resolve('timeout'), config.sendTimeoutMs).unref());
-    const outcome = await Promise.race([settled, timeout]);
-
-    if (outcome === 'timeout') {
-      // Pesan tetap diproses antrean; jangan kirim ulang dari sisi pemanggil.
-      return res.status(202).json({ success: true, status: 'queued', parts: parts.length, queueDepth: queue.depth });
-    }
-    const failed = outcome.find((o) => o.status === 'rejected');
-    if (failed) {
-      const code = failed.reason?.code ?? 'SEND_FAILED';
-      return res.status(STATUS_BY_CODE[code] ?? 502).json({
-        success: false,
-        code,
-        error: failed.reason?.message ?? 'Gagal mengirim pesan',
-        sentParts: outcome.filter((o) => o.status === 'fulfilled').length,
-        parts: parts.length,
-      });
-    }
-    const infos = outcome.map((o) => o.value);
-    return res.json({
-      success: true,
-      status: 'sent',
-      parts: parts.length,
-      messageIds: infos.map((i) => i.messageId),
-      queueWaitMs: infos[0].queueWaitMs,
-      sendMs: infos.reduce((sum, i) => sum + i.sendMs, 0),
+  // 1. Healthcheck & Status Bot
+  app.get('/health', (req, res) => {
+    res.json({
+      ok: true,
+      state: whatsapp.state,
+      queueDepth: queue.depth,
+      inFlight: queue.inFlight,
     });
   });
 
-  app.use((_req, res) => res.status(404).json({ success: false, error: 'Route tidak ditemukan' }));
-  // eslint-disable-next-line no-unused-vars
-  app.use((err, _req, res, _next) => {
-    const status = err.status ?? err.statusCode ?? 500;
-    res.status(status).json({ success: false, error: status === 400 ? 'Body JSON tidak valid' : 'Kesalahan server' });
+  app.get('/api/status', requireApiKey, (req, res) => {
+    res.json({
+      ok: true,
+      state: whatsapp.state,
+      queueDepth: queue.depth,
+      inFlight: queue.inFlight,
+      ...metrics.snapshot(),
+    });
+  });
+
+  app.get('/api/metrics', requireApiKey, (req, res) => {
+    res.json(
+      metrics.snapshot({
+        whatsappState: whatsapp.state,
+        queueDepth: queue.depth,
+        inFlight: queue.inFlight,
+      })
+    );
+  });
+
+  // 2. Endpoint Daftar Grup WhatsApp (@g.us) yang Diikuti Bot
+  app.get('/api/groups', requireApiKey, async (req, res) => {
+    try {
+      let groups = [];
+      if (typeof whatsapp.getGroups === 'function') {
+        groups = await whatsapp.getGroups();
+      } else if (whatsapp.sock && typeof whatsapp.sock.groupFetchAllParticipating === 'function') {
+        const raw = await whatsapp.sock.groupFetchAllParticipating();
+        groups = Object.values(raw).map((g) => ({
+          id: g.id,
+          subject: g.subject,
+          participantsCount: g.participants?.length ?? 0,
+        }));
+      } else {
+        return res.status(503).json({ ok: false, error: 'WhatsApp belum terhubung' });
+      }
+      return res.json(groups);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // 3. Endpoint Utama Kirim Pesan WA (Mendukung Chat Pribadi, Grup @g.us, maupun Multi-Target)
+  app.post('/api/send-wa', requireApiKey, async (req, res) => {
+    try {
+      const {
+        nomor,
+        target,
+        targets,
+        pesan,
+        message,
+        t0 = null,
+        async: isAsync = false,
+      } = req.body ?? {};
+
+      const rawTargetInput = targets ?? target ?? nomor;
+      const rawText = pesan ?? message;
+
+      if (!rawTargetInput || !rawText || !String(rawText).trim()) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Field "nomor" (atau "targets") dan "pesan" wajib diisi',
+        });
+      }
+
+      // Pecah bila pengguna mengirim beberapa target sekaligus (dipisah koma / baris baru / array)
+      const rawList = Array.isArray(rawTargetInput)
+        ? rawTargetInput
+        : String(rawTargetInput)
+            .split(/[,;\n]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+      const jids = [...new Set(rawList.map((item) => toJid(item)).filter(Boolean))];
+      if (jids.length === 0) {
+        return res.status(400).json({
+          ok: false,
+          error: `Format nomor pribadi atau JID grup tidak valid: "${rawTargetInput}"`,
+        });
+      }
+
+      // Potong pesan bila melebihi batas maxMessageLen
+      const parts = splitMessage(String(rawText), config.maxMessageLen).slice(0, config.maxParts);
+      const totalJobs = jids.length * parts.length;
+
+      if (!queue.hasRoom(totalJobs)) {
+        return res.status(429).json({
+          ok: false,
+          code: 'QUEUE_FULL',
+          error: 'Antrean pesan penuh',
+        });
+      }
+
+      const numericT0 = Number.isFinite(Number(t0)) && Number(t0) > 0 ? Number(t0) : null;
+
+      // Mode Async (202 Accepted): masukkan ke antrean dan langsung balas HTTP 202
+      if (isAsync) {
+        for (const jid of jids) {
+          for (const text of parts) {
+            queue.enqueue({ jid, text, t0: numericT0, priority: false }).catch(() => {});
+          }
+        }
+        return res.status(202).json({
+          ok: true,
+          status: 'QUEUED',
+          jid: jids[0],
+          jids,
+          queuedCount: totalJobs,
+        });
+      }
+
+      // Mode Sinkron (200 OK): tunggu sampai pesan terkirim ke seluruh JID tujuan
+      const results = [];
+      for (const jid of jids) {
+        let lastInfo = null;
+        for (const text of parts) {
+          lastInfo = await queue.enqueue({ jid, text, t0: numericT0, priority: false });
+        }
+        results.push({
+          jid,
+          type: isGroupJid(jid) ? 'GROUP' : 'PERSONAL',
+          messageId: lastInfo?.messageId ?? null,
+          sentAt: lastInfo?.sentAt ?? null,
+          sendMs: lastInfo?.sendMs ?? null,
+          queueWaitMs: lastInfo?.queueWaitMs ?? null,
+        });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        status: 'SENT',
+        jid: jids[0],
+        jids,
+        results,
+      });
+    } catch (err) {
+      const status =
+        err.code === 'QUEUE_FULL'
+          ? 429
+          : err.code === 'WA_NOT_CONNECTED'
+          ? 503
+          : 500;
+      return res.status(status).json({
+        ok: false,
+        code: err.code ?? 'SEND_ERROR',
+        error: err.message,
+      });
+    }
   });
 
   return app;

@@ -1,0 +1,510 @@
+diff --git a/.gitignore b/.gitignore
+index 7a2381c..0b64010 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -3,4 +3,4 @@ node_modules/
+ dist/
+ build/
+ .env
+-.env.*
+\ No newline at end of file
++.env.*!.env.example
+diff --git a/backend/src/notifier/whatsappNotifier.js b/backend/src/notifier/whatsappNotifier.js
+new file mode 100644
+index 0000000..12dd0e9
+--- /dev/null
++++ b/backend/src/notifier/whatsappNotifier.js
+@@ -0,0 +1,150 @@
++"use strict";
++
++/**
++ * Notifier WhatsApp: mengirim alert insiden ke bot WA (wa-bot-riset, berbasis Baileys)
++ * lewat HTTP POST {BOT}/api/send-wa, lalu mencatat hasilnya ke tabel notifications.
++ *
++ * Konfigurasi (backend/.env) — dibaca setiap kali dipanggil:
++ *   WA_ALERT_TARGETS   Nomor / JID grup tujuan, pisahkan koma. Kosong = notifikasi WA nonaktif.
++ *                      contoh: 6281234567890,120363012345678901@g.us
++ *   WA_BOT_URL         default http://127.0.0.1:3005
++ *   WA_BOT_API_KEY     isi bila bot memakai API_KEY
++ *   WA_ALERT_MODE      "summary" (default: 1 pesan rekap per siklus) | "each" (1 pesan per aplikasi, untuk uji burst)
++ *   WA_ALERT_MAX_APPS  batas aplikasi yang dirinci di pesan rekap (default 100)
++ *   WA_BOT_TIMEOUT_MS  default 60000
++ *   WA_ALERTS_ENABLED  isi "false" untuk mematikan sementara
++ *
++ * Field `t0` (waktu gangguan terdeteksi, epoch ms) ikut dikirim ke bot supaya bot bisa menghitung
++ * delay alerting (t1 - t0) untuk keperluan penelitian.
++ */
++
++const toInt = (value, fallback) => {
++  const n = Number.parseInt(value ?? "", 10);
++  return Number.isFinite(n) && n > 0 ? n : fallback;
++};
++
++const jam = (ms) =>
++  new Date(ms).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour12: false }).replace(/:/g, ".");
++
++function readConfig(env) {
++  const targets = String(env.WA_ALERT_TARGETS || "")
++    .split(",")
++    .map((s) => s.trim())
++    .filter(Boolean);
++  return {
++    targets,
++    enabled: targets.length > 0 && env.WA_ALERTS_ENABLED !== "false",
++    botUrl: (env.WA_BOT_URL || "http://127.0.0.1:3005").replace(/\/+$/, ""),
++    apiKey: env.WA_BOT_API_KEY || null,
++    mode: String(env.WA_ALERT_MODE || "summary").toLowerCase() === "each" ? "each" : "summary",
++    maxApps: toInt(env.WA_ALERT_MAX_APPS, 100),
++    timeoutMs: toInt(env.WA_BOT_TIMEOUT_MS, 60000),
++  };
++}
++
++function buildSummaryMessage(events, { maxApps, at }) {
++  const shown = events.slice(0, maxApps);
++  const lines = shown.map((e, i) => `${i + 1}. ${e.app.name} (URL: ${e.app.url})`);
++  const rest = events.length - shown.length;
++  let text = `🚨 PERINGATAN SISTEM! [${jam(at)}] 🚨\n\nTerdapat ${events.length} aplikasi yang terdeteksi DOWN:\n\n${lines.join("\n")}`;
++  if (rest > 0) text += `\n\n…dan ${rest} aplikasi lainnya. Cek dashboard monitoring untuk daftar lengkap.`;
++  return text;
++}
++
++function buildSingleMessage(event) {
++  return `🚨 APLIKASI DOWN [${jam(event.detectedAt)}]\n${event.app.name}\nURL: ${event.app.url}`;
++}
++
++function createWhatsAppNotifier({
++  prisma,
++  env = process.env,
++  fetchImpl = (...args) => globalThis.fetch(...args),
++  logger = console,
++  now = Date.now,
++} = {}) {
++  let warnedDisabled = false;
++
++  async function post(cfg, target, pesan, t0, asyncMode) {
++    try {
++      const res = await fetchImpl(`${cfg.botUrl}/api/send-wa`, {
++        method: "POST",
++        headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { "x-api-key": cfg.apiKey } : {}) },
++        body: JSON.stringify({ nomor: target, pesan, t0, async: asyncMode }),
++        signal: AbortSignal.timeout(cfg.timeoutMs),
++      });
++      if (!res.ok) return { ok: false, status: "FAILED", error: `bot membalas HTTP ${res.status}` };
++      return { ok: true, status: res.status === 202 ? "QUEUED" : "SENT" };
++    } catch (err) {
++      return { ok: false, status: "FAILED", error: err.message };
++    }
++  }
++
++  /**
++   * @param {Array<{incidentId:number, app:{id:number,name:string,url:string}, detectedAt:number}>} events
++   * @returns {Promise<{skipped?:string, sent?:number, failed?:number, queued?:number}>}
++   */
++  async function notifyNewIncidents(events) {
++    if (!events?.length) return { skipped: "no-events" };
++
++    const cfg = readConfig(env);
++    if (!cfg.enabled) {
++      if (!warnedDisabled) {
++        warnedDisabled = true;
++        logger.warn("[WA] Notifikasi WhatsApp nonaktif (WA_ALERT_TARGETS kosong / WA_ALERTS_ENABLED=false).");
++      }
++      return { skipped: "disabled" };
++    }
++
++    // Hasil per (insiden x tujuan) untuk dicatat ke tabel notifications.
++    const rows = [];
++    const record = (event, target, result) =>
++      rows.push({
++        incidentId: event.incidentId,
++        channel: "WHATSAPP",
++        recipient: target,
++        message: `Peringatan: Aplikasi ${event.app.name} terdeteksi DOWN.`,
++        status: result.status,
++        sentAt: result.status === "SENT" ? new Date(now()) : null,
++        isRead: false,
++      });
++
++    if (cfg.mode === "each") {
++      // Satu pesan per aplikasi. Dimasukkan ke antrean bot (async) — bot yang mengatur jeda kirim.
++      const jobs = events.flatMap((event) => cfg.targets.map((target) => ({ event, target })));
++      const CHUNK = 10;
++      for (let i = 0; i < jobs.length; i += CHUNK) {
++        await Promise.all(
++          jobs.slice(i, i + CHUNK).map(async ({ event, target }) => {
++            const result = await post(cfg, target, buildSingleMessage(event), event.detectedAt, true);
++            if (!result.ok) logger.error(`[WA] Gagal mengirim alert ${event.app.name} ke ${target}: ${result.error}`);
++            record(event, target, result);
++          }),
++        );
++      }
++    } else {
++      const t0 = Math.min(...events.map((e) => e.detectedAt));
++      const text = buildSummaryMessage(events, { maxApps: cfg.maxApps, at: now() });
++      await Promise.all(
++        cfg.targets.map(async (target) => {
++          const result = await post(cfg, target, text, t0, false);
++          if (!result.ok) logger.error(`[WA] Gagal mengirim rekap ${events.length} aplikasi ke ${target}: ${result.error}`);
++          else logger.log(`[WA] Rekap ${events.length} aplikasi DOWN ${result.status === "QUEUED" ? "masuk antrean" : "terkirim"} ke ${target}.`);
++          for (const event of events) record(event, target, result);
++        }),
++      );
++    }
++
++    try {
++      await prisma.notification.createMany({ data: rows });
++    } catch (err) {
++      logger.error("[DB] Gagal menyimpan catatan notifikasi WhatsApp:", err.message);
++    }
++
++    const count = (status) => rows.filter((r) => r.status === status).length;
++    return { sent: count("SENT"), queued: count("QUEUED"), failed: count("FAILED") };
++  }
++
++  return { notifyNewIncidents };
++}
++
++module.exports = { createWhatsAppNotifier, buildSummaryMessage, buildSingleMessage };
+diff --git a/backend/test/uptimeWorker.alerts.test.js b/backend/test/uptimeWorker.alerts.test.js
+new file mode 100644
+index 0000000..731a3c6
+--- /dev/null
++++ b/backend/test/uptimeWorker.alerts.test.js
+@@ -0,0 +1,111 @@
++// Integrasi: runUptimeCheck() asli dengan Prisma & axios di-stub (tanpa DB/Redis/jaringan).
++const assert = require("node:assert/strict");
++const Module = require("node:module");
++const test = require("node:test");
++
++const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
++async function waitFor(fn, ms = 2000) {
++  const start = Date.now();
++  while (Date.now() - start < ms) { if (fn()) return; await sleep(5); }
++  throw new Error("waitFor timeout");
++}
++
++// ---- state & stub
++const db = { apps: [], incidents: [], notifications: [], logs: [], nextIncidentId: 1 };
++const upApps = new Set();
++
++class FakePrisma {
++  constructor() {
++    this.monitoringNode = { findFirst: async () => ({ id: 1 }), create: async () => ({ id: 1 }) };
++    this.application = {
++      findMany: async () => db.apps.map((a) => ({ ...a })),
++      update: async ({ where, data }) => Object.assign(db.apps.find((a) => a.id === where.id), data),
++    };
++    this.monitoringLog = { create: async ({ data }) => db.logs.push(data), deleteMany: async () => ({ count: 0 }) };
++    this.uptimeDailySummary = { findFirst: async () => null, create: async () => ({}), update: async () => ({}) };
++    this.incident = {
++      findFirst: async ({ where }) => db.incidents.find((i) => i.applicationId === where.applicationId && i.status !== "resolved") ?? null,
++      create: async ({ data }) => { const row = { id: db.nextIncidentId++, ...data }; db.incidents.push(row); return row; },
++    };
++    this.notification = { createMany: async ({ data }) => { db.notifications.push(...data); } };
++  }
++}
++const fakeAxios = {
++  get: async (url) => {
++    if (upApps.has(url)) return { status: 200 };
++    const err = new Error("timeout of 15000ms exceeded");
++    throw err;
++  },
++};
++
++const origLoad = Module._load;
++Module._load = function (request, ...rest) {
++  if (request === "@prisma/client") return { PrismaClient: FakePrisma };
++  if (request === "axios") return fakeAxios;
++  return origLoad.call(this, request, ...rest);
++};
++
++process.env.WA_ALERT_TARGETS = "6281234567890";
++process.env.WA_BOT_URL = "http://bot.test:3005";
++const botCalls = [];
++const realFetch = globalThis.fetch;
++globalThis.fetch = async (url, init) => {
++  botCalls.push({ url, body: JSON.parse(init.body) });
++  return { ok: true, status: 200 };
++};
++const { runUptimeCheck } = require("../workers/uptimeWorker");
++test.after(() => { Module._load = origLoad; globalThis.fetch = realFetch; });
++
++test("siklus cek: hanya aplikasi yang DOWN memicu satu pesan rekap WA + catatan notifikasi; tidak dobel di siklus berikutnya", async () => {
++  db.apps = [
++    { id: 1, name: "Sapawarga", url: "https://sapawarga.test", isActive: true },
++    { id: 2, name: "Sidebar Jabar", url: "https://sidebar.test", isActive: true },
++    { id: 3, name: "Smart Jabar", url: "https://smart.test", isActive: true },
++  ];
++  upApps.add("https://sapawarga.test");
++
++  const before = Date.now();
++  await runUptimeCheck();
++  await waitFor(() => botCalls.length === 1 && db.notifications.length === 2);
++
++  assert.equal(db.incidents.length, 2);
++  assert.deepEqual(db.incidents.map((i) => i.applicationId).sort(), [2, 3]);
++  assert.equal(botCalls[0].url, "http://bot.test:3005/api/send-wa");
++  assert.equal(botCalls[0].body.nomor, "6281234567890");
++  assert.match(botCalls[0].body.pesan, /Terdapat 2 aplikasi yang terdeteksi DOWN/);
++  assert.match(botCalls[0].body.pesan, /Sidebar Jabar/);
++  assert.doesNotMatch(botCalls[0].body.pesan, /Sapawarga/);
++  assert.ok(botCalls[0].body.t0 >= before && botCalls[0].body.t0 <= Date.now()); // t0 = saat terdeteksi
++  assert.deepEqual(db.notifications.map((n) => n.incidentId).sort(), [1, 2]);
++  assert.ok(db.notifications.every((n) => n.status === "SENT" && n.channel === "WHATSAPP"));
++
++  // siklus kedua: insiden masih terbuka -> tidak ada alert baru
++  await runUptimeCheck();
++  await sleep(50);
++  assert.equal(botCalls.length, 1);
++  assert.equal(db.incidents.length, 2);
++});
++
++test("aplikasi yang semua UP tidak memicu notifikasi", async () => {
++  botCalls.length = 0;
++  db.incidents.length = 0;
++  db.notifications.length = 0;
++  db.apps = [{ id: 9, name: "Sehat", url: "https://sehat.test", isActive: true }];
++  upApps.add("https://sehat.test");
++  await runUptimeCheck();
++  await sleep(50);
++  assert.equal(botCalls.length, 0);
++  assert.equal(db.incidents.length, 0);
++});
++
++test("burst: 150 aplikasi down serentak -> 1 siklus, 1 pesan rekap (dipecah bot), 150 insiden & 150 catatan", async () => {
++  botCalls.length = 0;
++  db.incidents.length = 0;
++  db.notifications.length = 0;
++  db.apps = Array.from({ length: 150 }, (_, i) => ({ id: 100 + i, name: `Mock ${i + 1}`, url: `https://mock-${i + 1}.test`, isActive: true }));
++  await runUptimeCheck();
++  await waitFor(() => botCalls.length === 1 && db.notifications.length === 150);
++  assert.equal(db.incidents.length, 150);
++  assert.match(botCalls[0].body.pesan, /Terdapat 150 aplikasi/);
++  assert.match(botCalls[0].body.pesan, /dan 50 aplikasi lainnya/); // batas default 100 aplikasi dirinci
++});
+diff --git a/backend/test/whatsappNotifier.test.js b/backend/test/whatsappNotifier.test.js
+new file mode 100644
+index 0000000..6ded2a5
+--- /dev/null
++++ b/backend/test/whatsappNotifier.test.js
+@@ -0,0 +1,137 @@
++const assert = require("node:assert/strict");
++const test = require("node:test");
++const { createWhatsAppNotifier, buildSummaryMessage } = require("../src/notifier/whatsappNotifier");
++
++const quiet = { log() {}, warn() {}, error() {} };
++const event = (id, name, detectedAt = 1_000) => ({
++  incidentId: id,
++  app: { id, name, url: `https://${name.toLowerCase().replace(/\s+/g, "-")}.go.id` },
++  detectedAt,
++});
++
++function harness({ env = {}, fetchImpl, notificationFails = false } = {}) {
++  const calls = [];
++  const created = [];
++  const prisma = {
++    notification: {
++      createMany: async ({ data }) => {
++        if (notificationFails) throw new Error("db down");
++        created.push(...data);
++      },
++    },
++  };
++  const notifier = createWhatsAppNotifier({
++    prisma,
++    env: { WA_ALERT_TARGETS: "6281234567890", ...env },
++    logger: quiet,
++    now: () => 5_000,
++    fetchImpl:
++      fetchImpl ??
++      (async (url, init) => {
++        calls.push({ url, init, body: JSON.parse(init.body) });
++        return { ok: true, status: 200 };
++      }),
++  });
++  return { notifier, calls, created };
++}
++
++test("tanpa WA_ALERT_TARGETS notifikasi nonaktif: tidak ada request, tidak ada error", async () => {
++  const { notifier, calls, created } = harness({ env: { WA_ALERT_TARGETS: "" } });
++  assert.deepEqual(await notifier.notifyNewIncidents([event(1, "Sidebar")]), { skipped: "disabled" });
++  assert.equal(calls.length, 0);
++  assert.equal(created.length, 0);
++});
++
++test("WA_ALERTS_ENABLED=false mematikan sementara", async () => {
++  const { notifier, calls } = harness({ env: { WA_ALERTS_ENABLED: "false" } });
++  assert.deepEqual(await notifier.notifyNewIncidents([event(1, "Sidebar")]), { skipped: "disabled" });
++  assert.equal(calls.length, 0);
++});
++
++test("tanpa event -> tidak melakukan apa pun", async () => {
++  const { notifier, calls } = harness();
++  assert.deepEqual(await notifier.notifyNewIncidents([]), { skipped: "no-events" });
++  assert.equal(calls.length, 0);
++});
++
++test("mode summary: satu pesan rekap per tujuan, t0 = waktu deteksi paling awal, dicatat per insiden", async () => {
++  const { notifier, calls, created } = harness({ env: { WA_ALERT_TARGETS: "6281111111111, 120363012345678901@g.us" } });
++  const result = await notifier.notifyNewIncidents([event(1, "Sidebar Jabar", 2_000), event(2, "Smart Jabar", 1_500)]);
++
++  assert.equal(calls.length, 2); // 2 tujuan, bukan 2 x 2
++  assert.equal(calls[0].url, "http://127.0.0.1:3005/api/send-wa");
++  assert.equal(calls[0].init.method, "POST");
++  assert.deepEqual(calls.map((c) => c.body.nomor), ["6281111111111", "120363012345678901@g.us"]);
++  assert.equal(calls[0].body.t0, 1_500);
++  assert.equal(calls[0].body.async, false);
++  assert.match(calls[0].body.pesan, /PERINGATAN SISTEM/);
++  assert.match(calls[0].body.pesan, /Terdapat 2 aplikasi yang terdeteksi DOWN/);
++  assert.match(calls[0].body.pesan, /1\. Sidebar Jabar \(URL: https:\/\/sidebar-jabar\.go\.id\)/);
++
++  assert.equal(created.length, 4); // 2 insiden x 2 tujuan
++  assert.ok(created.every((r) => r.channel === "WHATSAPP" && r.status === "SENT" && r.sentAt instanceof Date));
++  assert.deepEqual(created.map((r) => r.incidentId).sort(), [1, 1, 2, 2]);
++  assert.deepEqual(result, { sent: 4, queued: 0, failed: 0 });
++});
++
++test("pesan rekap dipotong sesuai WA_ALERT_MAX_APPS dan menyebut sisanya", async () => {
++  const many = Array.from({ length: 150 }, (_, i) => event(i + 1, `App ${i + 1}`));
++  const text = buildSummaryMessage(many, { maxApps: 100, at: 0 });
++  assert.match(text, /Terdapat 150 aplikasi/);
++  assert.match(text, /100\. App 100/);
++  assert.doesNotMatch(text, /101\. App 101/);
++  assert.match(text, /dan 50 aplikasi lainnya/);
++});
++
++test("mode each: satu pesan per aplikasi per tujuan, async ke antrean bot, t0 per aplikasi", async () => {
++  const { notifier, calls, created } = harness({
++    env: { WA_ALERT_MODE: "each" },
++    fetchImpl: async (url, init) => {
++      calls.push({ body: JSON.parse(init.body) });
++      return { ok: true, status: 202 };
++    },
++  });
++  // fetchImpl di atas menimpa 'calls' milik harness; ambil dari closure lokal
++  function calls_() { return calls; }
++  void calls_;
++  const events = Array.from({ length: 25 }, (_, i) => event(i + 1, `App ${i + 1}`, 1_000 + i));
++  const result = await notifier.notifyNewIncidents(events);
++  assert.equal(created.length, 25);
++  assert.ok(created.every((r) => r.status === "QUEUED" && r.sentAt === null));
++  assert.deepEqual(result, { sent: 0, queued: 25, failed: 0 });
++});
++
++test("mode each: payload tiap pesan benar", async () => {
++  const seen = [];
++  const { notifier } = harness({
++    env: { WA_ALERT_MODE: "each" },
++    fetchImpl: async (_url, init) => { seen.push(JSON.parse(init.body)); return { ok: true, status: 202 }; },
++  });
++  await notifier.notifyNewIncidents([event(7, "Sapawarga", 1_234), event(8, "SIAP", 1_300)]);
++  assert.equal(seen.length, 2);
++  assert.deepEqual(seen.map((s) => [s.t0, s.async]), [[1_234, true], [1_300, true]]);
++  assert.match(seen[0].pesan, /APLIKASI DOWN[\s\S]*Sapawarga[\s\S]*URL: https:\/\/sapawarga\.go\.id/);
++});
++
++test("bot mati / HTTP error -> status FAILED dicatat, tidak melempar error", async () => {
++  const down = harness({ fetchImpl: async () => { throw new Error("ECONNREFUSED"); } });
++  assert.deepEqual(await down.notifier.notifyNewIncidents([event(1, "A")]), { sent: 0, queued: 0, failed: 1 });
++  assert.equal(down.created[0].status, "FAILED");
++  assert.equal(down.created[0].sentAt, null);
++
++  const http503 = harness({ fetchImpl: async () => ({ ok: false, status: 503 }) });
++  assert.deepEqual(await http503.notifier.notifyNewIncidents([event(1, "A"), event(2, "B")]), { sent: 0, queued: 0, failed: 2 });
++});
++
++test("API key & URL bot dari env; kegagalan DB tidak menjatuhkan worker", async () => {
++  const seen = [];
++  const { notifier } = harness({
++    env: { WA_BOT_API_KEY: "rahasia", WA_BOT_URL: "http://bot.internal:4000/" },
++    notificationFails: true,
++    fetchImpl: async (url, init) => { seen.push({ url, headers: init.headers }); return { ok: true, status: 200 }; },
++  });
++  const result = await notifier.notifyNewIncidents([event(1, "A")]);
++  assert.equal(seen[0].url, "http://bot.internal:4000/api/send-wa");
++  assert.equal(seen[0].headers["x-api-key"], "rahasia");
++  assert.deepEqual(result, { sent: 1, queued: 0, failed: 0 });
++});
+diff --git a/backend/workers/uptimeWorker.js b/backend/workers/uptimeWorker.js
+index 44107b6..9d18e87 100644
+--- a/backend/workers/uptimeWorker.js
++++ b/backend/workers/uptimeWorker.js
+@@ -1,7 +1,9 @@
+ const axios = require('axios');
+ const https = require('https');
+ const { PrismaClient } = require('@prisma/client');
++const { createWhatsAppNotifier } = require('../src/notifier/whatsappNotifier');
+ const prisma = new PrismaClient();
++const notifier = createWhatsAppNotifier({ prisma });
+ 
+ const NODE_NAME = "Monitor Lokal";
+ let cachedNodeId = null;
+@@ -36,7 +38,7 @@ async function runInChunks(items, size, worker) {
+ }
+ 
+ // Fungsi untuk mengecek SATU aplikasi
+-async function checkOneApp(app, monitoringNodeId) {
++async function checkOneApp(app, monitoringNodeId, newIncidents = []) {
+   if (!app.url) return;
+ 
+   const startTime = Date.now();
+@@ -132,16 +134,23 @@ async function checkOneApp(app, monitoringNodeId) {
+       });
+ 
+       if (!activeIncident) {
+-        await prisma.incident.create({
++        const detectedAt = Date.now(); // t0: saat gangguan terdeteksi (titik ukur delay alerting)
++        const incident = await prisma.incident.create({
+           data: {
+             applicationId: app.id,
+             severity: "CRITICAL",
+             status: "open",
+-            startedAt: new Date().toISOString(),
++            startedAt: new Date(detectedAt).toISOString(),
+             cause: `Sistem pendeteksi otomatis mendeteksi ${app.name} tidak merespon (timeout/down).`,
+             timeline: [],
+           },
+         });
++        // Kumpulkan dulu; dikirim sebagai satu paket setelah seluruh siklus cek selesai.
++        newIncidents.push({
++          incidentId: incident.id,
++          app: { id: app.id, name: app.name, url: app.url },
++          detectedAt,
++        });
+       }
+     }
+   } catch (dbError) {
+@@ -157,10 +166,19 @@ async function runUptimeCheck() {
+     const apps = await prisma.application.findMany({ where: { isActive: true } });
+ 
+     // JALANKAN 20 APLIKASI SEKALIGUS (Konkurensi)
+-    await runInChunks(apps, 20, (app) => checkOneApp(app, monitoringNodeId));
++    const newIncidents = [];
++    await runInChunks(apps, 20, (app) => checkOneApp(app, monitoringNodeId, newIncidents));
+ 
+     console.log("✅ Pemeriksaan uptime selesai.");
+ 
++    // Kirim alert WhatsApp untuk insiden baru. Sengaja tidak di-await agar siklus cek
++    // berikutnya tidak tertahan kalau bot WA lambat / sedang antre.
++    if (newIncidents.length > 0) {
++      notifier
++        .notifyNewIncidents(newIncidents)
++        .catch((err) => console.error("[WA] Notifier error:", err.message));
++    }
++
+     // --- START PEMBERSIHAN OTOMATIS 12 JAM ---
+     const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000);
+     try {
+diff --git a/lib/data/integrations.ts b/lib/data/integrations.ts
+index a3b7006..b3736a8 100644
+--- a/lib/data/integrations.ts
++++ b/lib/data/integrations.ts
+@@ -21,7 +21,7 @@ export const mockIntegrations: IntegrationItem[] = [
+     id: "wa-bot", 
+     name: "WhatsApp Bot Command Center",
+     category: "Messaging",
+-    description: "Bot WhatsApp (Puppeteer) untuk notifikasi insiden real-time ke nomor PIC teknis OPD.",
++    description: "Bot WhatsApp (Baileys) untuk notifikasi insiden real-time ke nomor PIC teknis OPD.",
+     status: "connected",
+     lastSyncAt: "Baru saja",
+     endpointOrTarget: "http://localhost:3005/api/send-wa",

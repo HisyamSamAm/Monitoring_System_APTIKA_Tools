@@ -53,7 +53,7 @@ async function checkOneApp(app, monitoringNodeId, newIncidents = []) {
       httpsAgent,
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*/*;q=0.8',
         'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
         'Connection': 'keep-alive'
       }
@@ -150,6 +150,8 @@ async function checkOneApp(app, monitoringNodeId, newIncidents = []) {
           incidentId: incident.id,
           app: { id: app.id, name: app.name, url: app.url },
           detectedAt,
+          // Jika aplikasi punya target WA khusus (misal nomor PIC / grup OPD), ikut disertakan
+          targets: app.waTarget || app.picPhone || null,
         });
       }
     }
@@ -171,11 +173,16 @@ async function runUptimeCheck() {
 
     console.log("✅ Pemeriksaan uptime selesai.");
 
-    // Kirim alert WhatsApp untuk insiden baru. Sengaja tidak di-await agar siklus cek
-    // berikutnya tidak tertahan kalau bot WA lambat / sedang antre.
+    // Kirim alert WhatsApp (ke Grup & Chat Pribadi) untuk insiden baru.
+    // Sengaja tidak di-await agar siklus cek berikutnya tidak tertahan kalau bot WA lambat / sedang antre.
     if (newIncidents.length > 0) {
       notifier
         .notifyNewIncidents(newIncidents)
+        .then((res) => {
+          if (!res?.skipped) {
+            console.log(`📲 [WA] Alert insiden selesai diproses (sent: ${res.sent}, queued: ${res.queued}, failed: ${res.failed})`);
+          }
+        })
         .catch((err) => console.error("[WA] Notifier error:", err.message));
     }
 

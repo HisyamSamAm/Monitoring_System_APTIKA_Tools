@@ -15,6 +15,7 @@ import {
 
 import { PRESET_ACCOUNTS, useAuth, type UserRole } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
+import { API_URL } from "@/lib/api";
 
 export function LoginModal() {
   // Hapus 'loginAsPreset' karena tidak ada di AuthContext
@@ -34,7 +35,7 @@ export function LoginModal() {
 
     setIsLoading(true);
     try {
-      const res = await fetch("http://localhost:3001/api/auth/login", {
+      const res = await fetch(`${API_URL}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),

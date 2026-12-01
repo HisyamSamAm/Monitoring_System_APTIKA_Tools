@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const nodemailer = require('nodemailer');
+const { createWhatsAppNotifier } = require('../notifier/whatsappNotifier');
+
+const waNotifier = createWhatsAppNotifier();
 
 // 1. Endpoint Uji Koneksi SMTP Email
 router.post('/test-smtp', async (req, res) => {
@@ -48,6 +51,72 @@ router.post('/test-webhook', async (req, res) => {
     }
   } catch (error) {
     res.status(500).json({ success: false, latencyMs: 0, message: `Gagal menjangkau URL Webhook` });
+  }
+});
+
+// 3. Endpoint Uji Koneksi WhatsApp Baileys (Bisa ke Nomor Pribadi, Grup @g.us, atau Keduanya)
+router.post('/test-whatsapp', async (req, res) => {
+  const { target, targets, message } = req.body;
+  const start = Date.now();
+  try {
+    const results = await waNotifier.sendTestMessage({
+      targets: targets || target, // Jika kosong, otomatis memakai WA_ALERT_TARGETS dari .env
+      message,
+    });
+
+    const latencyMs = Date.now() - start;
+    const allOk = results.every((r) => r.ok);
+    const successCount = results.filter((r) => r.ok).length;
+
+    if (allOk) {
+      res.json({
+        success: true,
+        latencyMs,
+        message: `WhatsApp berhasil dikirim ke ${successCount} tujuan (${latencyMs}ms)`,
+        results,
+      });
+    } else {
+      res.status(502).json({
+        success: false,
+        latencyMs,
+        message: `Sebagian/seluruh pesan gagal terkirim (${successCount}/${results.length} berhasil)`,
+        results,
+      });
+    }
+  } catch (error) {
+    const latencyMs = Date.now() - start;
+    res.status(500).json({
+      success: false,
+      latencyMs,
+      message: `WhatsApp Gagal: ${error.message}`,
+    });
+  }
+});
+
+// 4. Endpoint Cek Konfigurasi Target WhatsApp Aktif (Grup & Pribadi)
+router.get('/whatsapp/config', (req, res) => {
+  const cfg = waNotifier.getConfig();
+  res.json({
+    success: true,
+    enabled: cfg.enabled,
+    botUrl: cfg.botUrl,
+    mode: cfg.mode,
+    targets: cfg.targets,
+    personalTargets: cfg.personalTargets,
+    groupTargets: cfg.groupTargets,
+  });
+});
+
+// 5. Endpoint Ambil Daftar Grup (@g.us) yang Diikuti Bot Baileys
+router.get('/whatsapp/groups', async (req, res) => {
+  try {
+    const groups = await waNotifier.fetchBotGroups();
+    res.json({ success: true, data: groups });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: `Gagal mengambil daftar grup dari bot WA: ${error.message}`,
+    });
   }
 });
 

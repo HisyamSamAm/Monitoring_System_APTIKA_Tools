@@ -1,12 +1,15 @@
 const tls = require("tls");
 const { URL } = require("url");
 const { PrismaClient } = require("@prisma/client");
+const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
 
 const prisma = new PrismaClient();
+const notifier = createWhatsAppNotifier({ prisma });
 
 const INTERVAL_MS = 6 * 60 * 60 * 1000; // Setiap 6 jam
 const CONCURRENCY = 15; // Ditingkatkan sedikit agar 330 data lebih cepat selesai
 const CHECK_TIMEOUT_MS = 10000; // Diperpanjang jadi 10 detik untuk server yang lambat
+const SSL_WARN_DAYS = Number.parseInt(process.env.WA_SSL_WARN_DAYS || "14", 10); // Batas hari peringatan SSL via WA
 
 function checkCertificate(hostname, port) {
   return new Promise((resolve) => {
@@ -65,7 +68,7 @@ function parseTarget(rawUrl) {
   }
 }
 
-async function checkOne(app) {
+async function checkOne(app, sslAlerts = []) {
   if (!app.url) return;
   
   const target = parseTarget(app.url);
@@ -94,6 +97,15 @@ async function checkOne(app) {
 
     const daysLeft = Math.round((result.validTo.getTime() - Date.now()) / 86400000);
     console.log(`  ✅ OK: ${app.name} -> ${result.issuer}, sisa ${daysLeft} hari`);
+
+    // Jika sisa hari SSL <= batas peringatan (default 14 hari), masukkan ke daftar alert WA
+    if (daysLeft <= SSL_WARN_DAYS) {
+      sslAlerts.push({
+        app: { id: app.id, name: app.name, url: app.url },
+        daysLeft,
+        validTo: result.validTo,
+      });
+    }
   } catch (dbErr) {
     console.error(`  ❌ Gagal update DB untuk ${app.name}:`, dbErr.message);
   }
@@ -118,10 +130,19 @@ async function runSslCheck() {
       } 
     });
     
-    await runInChunks(apps, CONCURRENCY, checkOne);
+    const sslAlerts = [];
+    await runInChunks(apps, CONCURRENCY, (app) => checkOne(app, sslAlerts));
     
     const duration = ((Date.now() - startedAt) / 1000).toFixed(1);
     console.log(`🎉 [sslWorker] Selesai — ${apps.length} URL diproses dalam ${duration} detik.`);
+
+    // Kirim peringatan SSL via WhatsApp ke Grup & Chat Pribadi bila ada yang mendekati expired
+    if (sslAlerts.length > 0) {
+      sslAlerts.sort((a, b) => a.daysLeft - b.daysLeft);
+      await notifier
+        .notifySslWarnings(sslAlerts)
+        .catch((err) => console.error("❌ [sslWorker] Gagal kirim WA SSL alert:", err.message));
+    }
   } catch (err) {
     console.error("❌ [sslWorker] Gagal:", err.message);
   }
