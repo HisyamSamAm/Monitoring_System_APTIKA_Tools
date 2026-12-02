@@ -1,8 +1,5 @@
 const { Worker } = require("bullmq");
-const { PrismaClient } = require("@prisma/client");
 const { getRedisConnection } = require("./connection");
-
-const prisma = new PrismaClient();
 
 async function startWorker() {
   const connection = await getRedisConnection();

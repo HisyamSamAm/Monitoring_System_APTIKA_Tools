@@ -1,8 +1,7 @@
 const axios = require('axios');
 const https = require('https');
-const { PrismaClient } = require('@prisma/client');
+const prisma = require('../src/db/prisma');
 const { createWhatsAppNotifier } = require('../src/notifier/whatsappNotifier');
-const prisma = new PrismaClient();
 const notifier = createWhatsAppNotifier({ prisma });
 
 const NODE_NAME = "Monitor Lokal";

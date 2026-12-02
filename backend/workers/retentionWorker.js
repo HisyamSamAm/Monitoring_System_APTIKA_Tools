@@ -1,5 +1,4 @@
-const { PrismaClient } = require("@prisma/client");
-const prisma = new PrismaClient();
+const prisma = require("../src/db/prisma");
 
 // Berapa hari MonitoringLog (dan Screenshot yang nempel di dalamnya) disimpan.
 // Ubah lewat env var LOG_RETENTION_DAYS kalau perlu, default 7 hari.
