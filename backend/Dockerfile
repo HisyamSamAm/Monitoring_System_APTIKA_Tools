@@ -15,4 +15,5 @@ COPY src ./src
 COPY workers ./workers
 
 ENV NODE_ENV=production SCREENSHOTS_ENABLED=false
+ENV NODE_OPTIONS=--require=/app/src/db/railway-env.js
 CMD ["node", "src/server.js"]
