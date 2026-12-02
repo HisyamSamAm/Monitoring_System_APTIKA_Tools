@@ -14,4 +14,8 @@ databaseUrl.searchParams.set("schema", "aptika");
 if (!databaseUrl.searchParams.has("sslmode")) {
   databaseUrl.searchParams.set("sslmode", "require");
 }
+// Keep each backend process below Supabase's small session pool, including during deploy overlap.
+if (!databaseUrl.searchParams.has("connection_limit")) {
+  databaseUrl.searchParams.set("connection_limit", "5");
+}
 process.env.DATABASE_URL = databaseUrl.href;
