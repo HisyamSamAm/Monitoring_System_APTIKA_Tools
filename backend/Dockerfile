@@ -6,7 +6,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev
+RUN REDISMS_DISABLE_POSTINSTALL=true npm ci --include=dev
 
 COPY prisma ./prisma
 RUN npm run prisma:generate
