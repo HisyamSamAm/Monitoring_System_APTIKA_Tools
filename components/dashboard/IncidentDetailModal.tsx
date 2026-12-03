@@ -1,28 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, CheckCircle2, Send, Calendar, Image as ImageIcon } from "lucide-react";
+import { X, CheckCircle2, Send, Calendar } from "lucide-react";
+import { IncidentScreenshotArchive } from "@/components/incidents/IncidentScreenshotArchive";
 import { type IncidentItem, type IncidentStatus } from "@/lib/dashboard-data";
 import { cn } from "@/lib/utils";
 
 interface IncidentDetailModalProps {
-  incident: (IncidentItem & { screenshotUrl?: string }) | null;
+  incident: IncidentItem | null;
+  screenshotArchiveUrl?: string;
   isOpen: boolean;
   onClose: () => void;
   onUpdateStatus: (id: string, newStatus: IncidentStatus, note?: string) => void;
 }
 
-export function IncidentDetailModal({ incident, isOpen, onClose, onUpdateStatus }: IncidentDetailModalProps) {
+export function IncidentDetailModal({ incident, screenshotArchiveUrl, isOpen, onClose, onUpdateStatus }: IncidentDetailModalProps) {
   const [noteInput, setNoteInput] = useState("");
-  const [screenshot, setScreenshot] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (incident?.screenshotUrl) {
-      setScreenshot(incident.screenshotUrl);
-    } else {
-      setScreenshot(null);
-    }
-  }, [incident]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -122,35 +115,7 @@ export function IncidentDetailModal({ incident, isOpen, onClose, onUpdateStatus 
               </div>
             </div>
 
-            {/* Bagian Tangkapan Layar (Otomatis Playwright Tanpa Tombol) */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <h4 className="font-bold text-ink uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-brand" /> Tangkapan Layar Saat Insiden (Real-time Playwright)
-                </h4>
-              </div>
-
-              <div className="border border-border rounded-xl overflow-hidden bg-canvas">
-                {screenshot ? (
-                  <div className="relative flex justify-center bg-slate-900 min-h-[200px]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img 
-                      src={screenshot} 
-                      alt="Tangkapan layar insiden" 
-                      className="w-full object-cover opacity-90 hover:opacity-100 transition-opacity"
-                      onError={(e) => {
-                        e.currentTarget.src = "https://placehold.co/1280x720/1e293b/ef4444?text=Sistem+Sedang+Mengambil+Screenshot...";
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="h-40 bg-border/40 flex flex-col items-center justify-center text-ink/40 p-4">
-                    <ImageIcon className="w-8 h-8 mb-1.5 opacity-50 animate-pulse" />
-                    <span className="text-xs font-semibold text-ink/60">Menunggu Playwright...</span>
-                  </div>
-                )}
-              </div>
-            </div>
+            <IncidentScreenshotArchive key={screenshotArchiveUrl} src={screenshotArchiveUrl} />
           </div>
 
           {/* Form Tambah Catatan */}

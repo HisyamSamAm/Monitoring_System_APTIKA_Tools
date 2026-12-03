@@ -10,6 +10,7 @@ import {
   type IncidentSeverity,
   type IncidentStatus,
 } from "@/lib/dashboard-data";
+import { getScreenshotArchiveUrl, type ScreenshotArchiveApplication } from "@/lib/screenshot-archive";
 import { cn } from "@/lib/utils";
 import { IncidentDetailModal } from "./IncidentDetailModal";
 
@@ -32,9 +33,16 @@ const severityBadges: Record<IncidentSeverity, { label: string; class: string }>
   info:     { label: "Online",  class: "bg-emerald-100 text-emerald-700 border-emerald-200" },
 };
 
+type LiveIncident = IncidentItem & {
+  applicationId?: string;
+  screenshotArchiveUrl?: string;
+};
+
+type CatalogApplication = ScreenshotArchiveApplication & { id: string | number };
+
 // Custom Hook untuk menarik data insiden asli dari backend dengan struktur JSON yang benar
 function useLiveIncidents() {
-  const [incidents, setIncidents] = useState<IncidentItem[]>([]);
+  const [incidents, setIncidents] = useState<LiveIncident[]>([]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const fetchIncidents = async () => {
@@ -51,7 +59,7 @@ function useLiveIncidents() {
         ? json 
         : (Array.isArray(json.data) ? json.data : (json.incidents || []));
 
-      const formattedData: IncidentItem[] = data.map((inc: any) => {
+      const formattedData: LiveIncident[] = data.map((inc: any) => {
         // Mengambil nama aplikasi langsung dari objek relasi 'application'
         const safeAppName = inc.application?.name || inc.appName || inc.name || `Aplikasi ID #${inc.applicationId || inc.id}`;
         
@@ -70,9 +78,11 @@ function useLiveIncidents() {
           sev = "critical";
         }
 
+        const applicationId = inc.applicationId ?? inc.application?.id ?? inc.appId;
         return {
           id: String(inc.id),
           ticketNumber: inc.ticketNumber || `INC-2026-${String(inc.id).padStart(4, '0')}`,
+          title: inc.title || safeAppName,
           appName: safeAppName,
           opdName: safeOpdName,
           opdCode: safeOpdCode,
@@ -81,10 +91,11 @@ function useLiveIncidents() {
           startedAt: formattedDate,
           duration: (inc.status === "resolved" || inc.status === "Selesai") ? "Selesai" : "Sedang Berlangsung",
           description: inc.cause || inc.description || `Laporan gangguan terdeteksi pada sistem ${safeAppName}.`,
+          assignedTo: inc.assignedTo || "-",
+          impact: inc.impact || "Berpotensi mengganggu pelayanan publik.",
           timeline: inc.timeline && inc.timeline.length > 0 ? inc.timeline : [{ time: formattedDate, note: "Tiket insiden dibuat oleh sistem monitoring." }],
-          screenshotUrl: inc.application?.url 
-            ? `${API_URL}/api/screenshot?url=${encodeURIComponent(inc.application.url)}` 
-            : ""
+          applicationId: applicationId == null ? undefined : String(applicationId),
+          screenshotArchiveUrl: getScreenshotArchiveUrl(inc.application),
         };
       });
 
@@ -112,14 +123,17 @@ function useLiveIncidents() {
 // ---- Compact version for Dashboard overview ----
 interface DashboardIncidentProps {
   limit?: number;
+  applications: CatalogApplication[];
 }
 
-export function DashboardIncidentList({ limit = 5 }: DashboardIncidentProps) {
+export function DashboardIncidentList({ limit = 5, applications }: DashboardIncidentProps) {
   const { incidents, refresh } = useLiveIncidents();
-  const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
+  const [selectedIncident, setSelectedIncident] = useState<LiveIncident | null>(null);
   const [isModalOpen, setModalOpen] = useState(false);
 
   const displayed = incidents.slice(0, limit);
+  const selectedApplication = applications.find((app) => String(app.id) === selectedIncident?.applicationId);
+  const screenshotArchiveUrl = getScreenshotArchiveUrl(selectedApplication) ?? selectedIncident?.screenshotArchiveUrl;
 
   const handleUpdateStatus = async (id: string, newStatus: IncidentStatus, note?: string) => {
     try {
@@ -219,6 +233,7 @@ export function DashboardIncidentList({ limit = 5 }: DashboardIncidentProps) {
 
       <IncidentDetailModal
         incident={selectedIncident}
+        screenshotArchiveUrl={screenshotArchiveUrl}
         isOpen={isModalOpen}
         onClose={() => setModalOpen(false)}
         onUpdateStatus={handleUpdateStatus}
@@ -236,7 +251,7 @@ interface IncidentTableProps {
 export function IncidentTable({ limit, showTitleHeader = true }: IncidentTableProps) {
   const { canManageIncidents } = useAuth();
   const { incidents, refresh } = useLiveIncidents();
-  const [selectedIncident, setSelectedIncident] = useState<IncidentItem | null>(null);
+  const [selectedIncident, setSelectedIncident] = useState<LiveIncident | null>(null);
   const [isModalOpen, setModalOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
@@ -375,6 +390,7 @@ export function IncidentTable({ limit, showTitleHeader = true }: IncidentTablePr
 
       <IncidentDetailModal
         incident={selectedIncident}
+        screenshotArchiveUrl={selectedIncident?.screenshotArchiveUrl}
         isOpen={isModalOpen}
         onClose={() => setModalOpen(false)}
         onUpdateStatus={handleUpdateStatus}

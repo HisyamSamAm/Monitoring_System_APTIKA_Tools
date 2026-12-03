@@ -3,14 +3,16 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   AlertTriangle, CheckCircle2, Clock, Eye, Filter, Search,
-  Send, X, Calendar, Upload, Image as ImageIcon, Loader2, ExternalLink
+  Send, X, Calendar, Upload, Loader2, ExternalLink
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Incident, IncidentStatus } from "@/lib/types/incident";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { IncidentScreenshotArchive } from "./IncidentScreenshotArchive";
 import { initialOpdSummaries } from "@/lib/dashboard-data";
 import { useAuth } from "@/lib/auth-context";
 import { API_URL } from "@/lib/api";
+import { getScreenshotArchiveUrl } from "@/lib/screenshot-archive";
 
 const SEVERITY_CONFIG = {
   critical: { label: "Kritis / Offline", class: "bg-red-100 text-red-700 border-red-200" },
@@ -26,8 +28,10 @@ const STATUS_CONFIG: Record<string, { label: string; class: string }> = {
   suppressed: { label: "Disupresi (Maintenance)", class: "bg-purple-100 text-purple-700 border-purple-200" },
 };
 
+type ManagedIncident = Incident & { appUrl?: string; screenshotArchiveUrl?: string };
+
 interface IncidentDetailDrawerProps {
-  incident: (Incident & { appUrl?: string }) | null;
+  incident: ManagedIncident | null;
   onClose: () => void;
   onUpdateStatus: (id: string, newStatus: IncidentStatus, note?: string) => void;
 }
@@ -35,17 +39,6 @@ interface IncidentDetailDrawerProps {
 function IncidentDetailDrawer({ incident, onClose, onUpdateStatus }: IncidentDetailDrawerProps) {
   const { isExecutive, canEditIncidents } = useAuth();
   const [noteInput, setNoteInput] = useState("");
-  const [screenshot, setScreenshot] = useState<string | null>(null);
-
-  useEffect(() => {
-    const inc = incident as any; 
-    
-    if (inc?.screenshotUrl) {
-      setScreenshot(inc.screenshotUrl);
-    } else {
-      setScreenshot(null);
-    }
-  }, [incident]);
 
   useEffect(() => {
     if (!incident) return;
@@ -160,34 +153,7 @@ function IncidentDetailDrawer({ incident, onClose, onUpdateStatus }: IncidentDet
             </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-2.5">
-              <h4 className="font-bold text-slate-800 uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-slate-400" /> Bukti / Tangkapan Layar
-              </h4>
-            </div>
-            
-            <div className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50 shadow-inner">
-              {screenshot ? (
-                <div className="relative flex justify-center bg-slate-100 p-2 border-b border-slate-200">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img 
-                    src={screenshot} 
-                    alt="Bukti tangkapan layar insiden" 
-                    className="max-h-64 object-contain rounded-md shadow-xs border border-slate-200 bg-white"
-                    onError={(e) => {
-                      e.currentTarget.src = "https://placehold.co/1280x720/f1f5f9/64748b?text=Screenshot+Belum+Tersedia";
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="h-32 flex flex-col items-center justify-center text-slate-400 p-4">
-                  <ImageIcon className="w-8 h-8 mb-2 text-slate-300" />
-                  <span className="text-[11px] font-medium">Belum ada tangkapan layar dari sistem otomatis</span>
-                </div>
-              )}
-            </div>
-          </div>
+          <IncidentScreenshotArchive key={incident.screenshotArchiveUrl} src={incident.screenshotArchiveUrl} />
 
           {!isExecutive && incident.status !== "resolved" && (
             <div className="pt-2">
@@ -238,9 +204,9 @@ function IncidentDetailDrawer({ incident, onClose, onUpdateStatus }: IncidentDet
 
 export function IncidentManagementView() {
   const { canEditIncidents } = useAuth();
-  const [incidents, setIncidents] = useState<(Incident & { appUrl?: string })[]>([]);
+  const [incidents, setIncidents] = useState<ManagedIncident[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedIncident, setSelectedIncident] = useState<(Incident & { appUrl?: string }) | null>(null);
+  const [selectedIncident, setSelectedIncident] = useState<ManagedIncident | null>(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [opdFilter, setOpdFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -266,8 +232,8 @@ export function IncidentManagementView() {
         appMap.set(String(app.id), app);
       });
 
-      const formattedData: (Incident & { appUrl?: string })[] = rawIncidents.map((inc: any) => {
-        const appId = String(inc.applicationId || inc.appId || "");
+      const formattedData: ManagedIncident[] = rawIncidents.map((inc: any) => {
+        const appId = String(inc.applicationId ?? inc.application?.id ?? inc.appId ?? "");
         const matchedApp = appMap.get(appId) || inc.application;
 
         const safeAppName = matchedApp?.name || inc.appName || inc.name || `Aplikasi ID #${appId || inc.id}`;
@@ -303,7 +269,7 @@ export function IncidentManagementView() {
           rootCause: inc.rootCause || undefined,
           impact: inc.impact || "Berpotensi mengganggu pelayanan publik.",
           timeline: inc.timeline && inc.timeline.length > 0 ? inc.timeline : [{ time: formattedDate, note: "Tiket insiden dibuat oleh sistem monitoring." }],
-          screenshotUrl: appUrl ? `${API_URL}/api/screenshot?url=${encodeURIComponent(appUrl)}` : undefined
+          screenshotArchiveUrl: getScreenshotArchiveUrl(matchedApp),
         };
       });
 

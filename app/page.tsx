@@ -186,7 +186,7 @@ function DashboardContent() {
               {/* PERBAIKAN 3: Pembungkus Daftar Insiden & Uptime - Pastikan sejajar 2:1 */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2">
-                  <DashboardIncidentList limit={5} />
+                  <DashboardIncidentList limit={5} applications={applicationsData} />
                 </div>
                 <div className="lg:col-span-1">
                   <TopUptimeWidget limit={6} onViewAll={() => setActiveTab("uptime")} />
