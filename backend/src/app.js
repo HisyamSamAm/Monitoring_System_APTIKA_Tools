@@ -15,6 +15,7 @@ const screenshotRoutes = require("./routes/screenshot.routes");
 const settingsRoutes = require("./routes/settings.routes");
 const reportRoutes = require("./routes/report.routes");
 const auditRoutes = require("./routes/audit.routes");
+const integrationsRoutes = require("./routes/integrations.routes");
 const { authenticateToken } = require("./middlewares/auth");
 const { assertSafeTargetUrl } = require("./security/urlGuard");
 
@@ -115,6 +116,7 @@ function createApp({
   app.use("/api/settings", settingsRoutes);
   app.use("/api/reports", reportRoutes);
   app.use("/api/audit-logs", auditRoutes);
+  app.use("/api/integrations", integrationsRoutes);
 
   // ==========================================
   // ENDPOINT REAL-TIME SCREENSHOT PLAYWRIGHT (PROTECTED)

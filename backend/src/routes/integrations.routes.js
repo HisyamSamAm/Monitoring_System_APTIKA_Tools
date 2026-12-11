@@ -1,66 +1,119 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const nodemailer = require('nodemailer');
-const { createWhatsAppNotifier } = require('../notifier/whatsappNotifier');
+const nodemailer = require("nodemailer");
+const { authenticateToken } = require("../middlewares/auth");
+const { authorizeRoles } = require("../middlewares/rbac");
+const { assertSafeTargetUrl } = require("../security/urlGuard");
+const { createWhatsAppNotifier } = require("../notifier/whatsappNotifier");
+const { recordAuditLog } = require("./audit.routes");
+const prisma = require("../db/prisma");
 
 const waNotifier = createWhatsAppNotifier();
+const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);
 
-// 1. Endpoint Uji Koneksi SMTP Email
-router.post('/test-smtp', async (req, res) => {
-  const { host, port, user, pass } = req.body;
+// Semua endpoint integrasi dibatasi khusus Super Admin
+router.use(authenticateToken, authorizeRoles("super_admin"));
+
+// 1. Uji Koneksi SMTP Email (test-only, SSRF-guarded)
+router.post("/test-smtp", async (req, res) => {
+  const host = String(req.body?.host || "").trim();
+  const port = Number.parseInt(String(req.body?.port || "587"), 10);
+  const user = String(req.body?.user || "").trim();
+  const pass = String(req.body?.pass || "");
+
+  if (!host || !ALLOWED_SMTP_PORTS.has(port)) {
+    return res.status(400).json({
+      success: false,
+      latencyMs: 0,
+      message: "Host SMTP wajib diisi dan port harus salah satu dari 25, 465, 587, atau 2525.",
+    });
+  }
+
+  try {
+    await assertSafeTargetUrl(`https://${host}`, { resolveDns: true });
+  } catch (err) {
+    return res.status(400).json({
+      success: false,
+      latencyMs: 0,
+      message: `Host SMTP ditolak: ${err.message}`,
+    });
+  }
+
   try {
     const start = Date.now();
-    
-    // Inisialisasi transporter email
     const transporter = nodemailer.createTransport({
-      host: host,
-      port: parseInt(port),
-      secure: port === '465', // true jika port 465, false untuk 587/25
-      auth: { user, pass }
+      host,
+      port,
+      secure: port === 465,
+      auth: user ? { user, pass } : undefined,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 8000,
     });
 
-    // Verifikasi koneksi ke server Jabar Gov
     await transporter.verify();
-    
     const latencyMs = Date.now() - start;
-    res.json({ success: true, latencyMs, message: `SMTP Berhasil terhubung (${latencyMs}ms)` });
-  } catch (error) {
-    res.status(500).json({ success: false, latencyMs: 0, message: `SMTP Gagal: Akses Ditolak atau Timeout` });
+    return res.json({ success: true, latencyMs, message: `SMTP berhasil terhubung (${latencyMs}ms)` });
+  } catch {
+    return res.status(502).json({
+      success: false,
+      latencyMs: 0,
+      message: "SMTP gagal terhubung: akses ditolak, kredensial salah, atau timeout.",
+    });
   }
 });
 
-// 2. Endpoint Uji Koneksi Webhook Pusdatin
-router.post('/test-webhook', async (req, res) => {
-  const { url } = req.body;
+// 2. Uji Koneksi Webhook (test-only, SSRF-guarded)
+router.post("/test-webhook", async (req, res) => {
+  const url = String(req.body?.url || "").trim();
+  if (!url) {
+    return res.status(400).json({ success: false, latencyMs: 0, message: "URL Webhook wajib diisi." });
+  }
+
+  try {
+    await assertSafeTargetUrl(url, { resolveDns: true });
+  } catch (err) {
+    return res.status(400).json({
+      success: false,
+      latencyMs: 0,
+      message: `URL Webhook ditolak: ${err.message}`,
+    });
+  }
+
   try {
     const start = Date.now();
-    
-    // Tembak URL tujuan dengan payload dummy
     const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event: 'test_connection', message: 'Ping dari Sistem Monitoring APTIKA' })
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "APTIKA-Monitor/2.0" },
+      body: JSON.stringify({ event: "test_connection", message: "Ping dari Sistem Monitoring APTIKA" }),
+      signal: AbortSignal.timeout(8000),
     });
 
     const latencyMs = Date.now() - start;
-    
     if (response.ok) {
-      res.json({ success: true, latencyMs, message: `Webhook Merespons OK (${latencyMs}ms)` });
-    } else {
-      res.status(response.status).json({ success: false, latencyMs, message: `Webhook Error: Status ${response.status}` });
+      return res.json({ success: true, latencyMs, message: `Webhook merespons OK (${latencyMs}ms)` });
     }
-  } catch (error) {
-    res.status(500).json({ success: false, latencyMs: 0, message: `Gagal menjangkau URL Webhook` });
+    return res.status(502).json({
+      success: false,
+      latencyMs,
+      message: `Webhook membalas HTTP ${response.status}`,
+    });
+  } catch {
+    return res.status(502).json({
+      success: false,
+      latencyMs: 0,
+      message: "Gagal menjangkau URL Webhook (timeout atau ditolak).",
+    });
   }
 });
 
-// 3. Endpoint Uji Koneksi WhatsApp Baileys (Bisa ke Nomor Pribadi, Grup @g.us, atau Keduanya)
-router.post('/test-whatsapp', async (req, res) => {
-  const { target, targets, message } = req.body;
+// 3. Uji Kirim Pesan WhatsApp Baileys via Backend Proxy
+router.post("/test-whatsapp", async (req, res) => {
+  const { target, targets, message } = req.body || {};
   const start = Date.now();
   try {
     const results = await waNotifier.sendTestMessage({
-      targets: targets || target, // Jika kosong, otomatis memakai WA_ALERT_TARGETS dari .env
+      targets: targets || target,
       message,
     });
 
@@ -68,38 +121,44 @@ router.post('/test-whatsapp', async (req, res) => {
     const allOk = results.every((r) => r.ok);
     const successCount = results.filter((r) => r.ok).length;
 
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "TEST_WHATSAPP_INTEGRATION",
+      target: "WhatsApp Bot",
+      details: { sent: successCount, total: results.length },
+    });
+
     if (allOk) {
-      res.json({
+      return res.json({
         success: true,
         latencyMs,
         message: `WhatsApp berhasil dikirim ke ${successCount} tujuan (${latencyMs}ms)`,
         results,
       });
-    } else {
-      res.status(502).json({
-        success: false,
-        latencyMs,
-        message: `Sebagian/seluruh pesan gagal terkirim (${successCount}/${results.length} berhasil)`,
-        results,
-      });
     }
-  } catch (error) {
-    const latencyMs = Date.now() - start;
-    res.status(500).json({
+    return res.status(502).json({
       success: false,
       latencyMs,
+      message: `Sebagian/seluruh pesan gagal terkirim (${successCount}/${results.length} berhasil)`,
+      results,
+    });
+  } catch (error) {
+    return res.status(502).json({
+      success: false,
+      latencyMs: Date.now() - start,
       message: `WhatsApp Gagal: ${error.message}`,
     });
   }
 });
 
-// 4. Endpoint Cek Konfigurasi Target WhatsApp Aktif (Grup & Pribadi)
-router.get('/whatsapp/config', (req, res) => {
+// 4. Konfigurasi WhatsApp Aktif (API Key disensor -> boolean hasApiKey)
+router.get("/whatsapp/config", (_req, res) => {
   const cfg = waNotifier.getConfig();
-  res.json({
+  return res.json({
     success: true,
     enabled: cfg.enabled,
     botUrl: cfg.botUrl,
+    hasApiKey: Boolean(cfg.apiKey),
     mode: cfg.mode,
     targets: cfg.targets,
     personalTargets: cfg.personalTargets,
@@ -107,13 +166,13 @@ router.get('/whatsapp/config', (req, res) => {
   });
 });
 
-// 5. Endpoint Ambil Daftar Grup (@g.us) yang Diikuti Bot Baileys
-router.get('/whatsapp/groups', async (req, res) => {
+// 5. Daftar Grup WhatsApp (@g.us) yang diikuti Bot
+router.get("/whatsapp/groups", async (_req, res) => {
   try {
     const groups = await waNotifier.fetchBotGroups();
-    res.json({ success: true, data: groups });
+    return res.json({ success: true, data: groups });
   } catch (error) {
-    res.status(500).json({
+    return res.status(502).json({
       success: false,
       message: `Gagal mengambil daftar grup dari bot WA: ${error.message}`,
     });
