@@ -32,15 +32,17 @@ model Department {
 
 // 3. Users
 model User {
-  id           Int       @id @default(autoincrement())
-  roleId       Int       @map("role_id")
-  departmentId Int?      @map("department_id")
-  name         String    @db.VarChar(100)
-  email        String    @unique @db.VarChar(100)
-  password     String    @db.VarChar(255)
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  role         Role      @relation(fields: [roleId], references: [id])
+  id           Int         @id @default(autoincrement())
+  roleId       Int         @map("role_id")
+  departmentId Int?        @map("department_id")
+  name         String      @db.VarChar(100)
+  email        String      @unique @db.VarChar(100)
+  password     String      @db.VarChar(255)
+  isActive     Boolean     @default(true) @map("is_active")
+  lastLoginAt  DateTime?   @map("last_login_at")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  role         Role        @relation(fields: [roleId], references: [id])
   department   Department? @relation(fields: [departmentId], references: [id])
   auditLogs    AuditLog[]
 
@@ -52,7 +54,7 @@ model MonitoringNode {
   id             Int             @id @default(autoincrement())
   name           String          @db.VarChar(100)
   ipAddress      String?         @map("ip_address") @db.VarChar(50)
-  location       String?         @db.VarChar(150)
+  location       String?         @map("location") @db.VarChar(150)
   isActive       Boolean         @default(true) @map("is_active")
   createdAt      DateTime        @default(now()) @map("created_at")
   monitoringLogs MonitoringLog[]
@@ -68,11 +70,19 @@ model Application {
   url                  String                @db.VarChar(500)
   monitoringType       String                @default("HTTP") @map("monitoring_type") @db.VarChar(20)
   expectedKeyword      String?               @map("expected_keyword") @db.VarChar(100)
+  acceptedStatuses     String[]              @default([]) @map("accepted_statuses")
+  followRedirects      Boolean               @default(true) @map("follow_redirects")
+  slaTargetPercent     Decimal               @default(99.50) @map("sla_target_percent") @db.Decimal(5, 2)
   status               String?
   intervalSeconds      Int                   @default(300) @map("interval_seconds")
   priority             String                @default("MEDIUM") @db.VarChar(20)
   showOnStatusPage     Boolean               @default(true) @map("show_on_status_page")
   isActive             Boolean               @default(true) @map("is_active")
+  lastCheckedAt        DateTime?             @map("last_checked_at")
+  lastLatencyMs        Int?                  @map("last_latency_ms")
+  lastStatusCode       Int?                  @map("last_status_code")
+  lastCheckReason      String?               @map("last_check_reason") @db.Text
+  isWafProtected       Boolean               @default(false) @map("is_waf_protected")
   createdAt            DateTime              @default(now()) @map("created_at")
   updatedAt            DateTime              @updatedAt @map("updated_at")
   sslValidTo           DateTime?             @map("ssl_valid_to")
@@ -81,10 +91,13 @@ model Application {
   sslCheckedAt         DateTime?             @map("ssl_checked_at")
   department           Department            @relation(fields: [departmentId], references: [id])
   monitoringLogs       MonitoringLog[]
+  screenshots          Screenshot[]
   incidents            Incident[]
   maintenanceSchedules MaintenanceSchedule[]
   uptimeSummaries      UptimeDailySummary[]
 
+  @@index([isActive, lastCheckedAt])
+  @@index([departmentId])
   @@map("applications")
 }
 
@@ -102,41 +115,51 @@ model MonitoringLog {
   monitoringNode   MonitoringNode @relation(fields: [monitoringNodeId], references: [id])
   screenshots      Screenshot[]
 
+  @@index([checkedAt])
+  @@index([applicationId, checkedAt(sort: Desc)])
   @@map("monitoring_logs")
 }
 
-// 7. Screenshots
+// 7. Screenshots (decoupled from MonitoringLog cascade so 14/30-day retention runs independently)
 model Screenshot {
-  id              BigInt        @id @default(autoincrement())
-  monitoringLogId BigInt        @map("monitoring_log_id")
-  filePath        String        @map("file_path") @db.VarChar(500)
-  createdAt       DateTime      @default(now()) @map("created_at")
-  monitoringLog   MonitoringLog @relation(fields: [monitoringLogId], references: [id], onDelete: Cascade)
+  id              BigInt         @id @default(autoincrement())
+  applicationId   Int            @map("application_id")
+  monitoringLogId BigInt?        @map("monitoring_log_id")
+  filePath        String         @map("file_path") @db.VarChar(500)
+  storageProvider String         @default("local") @map("storage_provider") @db.VarChar(20)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  application     Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  monitoringLog   MonitoringLog? @relation(fields: [monitoringLogId], references: [id], onDelete: SetNull)
 
+  @@index([createdAt])
+  @@index([applicationId, createdAt(sort: Desc)])
+  @@index([monitoringLogId])
   @@map("screenshots")
 }
 
-// 8. Incidents
+// 8. Incidents (persisted status events for Aktif & Non-Aktif tracking)
 model Incident {
-  id             Int              @id @default(autoincrement())
-  applicationId  Int              @map("application_id")
-  ticketNumber   String?          @unique @map("ticket_number") @db.VarChar(50)
-  opdName        String?          @map("opd_name") @db.VarChar(255)
-  severity       String?          @db.VarChar(50)
-  status         String           @default("active") @db.VarChar(50)
-  startedAt      String?          @map("started_at")
-  resolvedAt     DateTime?        @map("resolved_at")
-  duration       String?          @db.VarChar(50)
-  rootCause      String?          @map("root_cause") @db.Text
-  timeline       Json[]
-  cause          String?          @db.Text
-  isSuppressed   Boolean          @default(false) @map("is_suppressed")
-  createdAt      DateTime         @default(now()) @map("created_at")
-  updatedAt      DateTime         @updatedAt @map("updated_at")
-  application    Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  notifications  Notification[]
-  updates        IncidentUpdate[]
+  id            Int              @id @default(autoincrement())
+  applicationId Int              @map("application_id")
+  ticketNumber  String?          @unique @map("ticket_number") @db.VarChar(50)
+  opdName       String?          @map("opd_name") @db.VarChar(255)
+  severity      String?          @db.VarChar(50)
+  status        String           @default("open") @db.VarChar(50)
+  startedAt     String?          @map("started_at")
+  resolvedAt    DateTime?        @map("resolved_at")
+  duration      String?          @db.VarChar(50)
+  rootCause     String?          @map("root_cause") @db.Text
+  timeline      Json[]
+  cause         String?          @db.Text
+  isSuppressed  Boolean          @default(false) @map("is_suppressed")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+  updates       IncidentUpdate[]
 
+  @@index([applicationId, status])
+  @@index([createdAt(sort: Desc)])
   @@map("incidents")
 }
 
@@ -153,6 +176,8 @@ model Notification {
   createdAt  DateTime  @default(now()) @map("created_at")
   incident   Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
+  @@index([isRead, createdAt(sort: Desc)])
+  @@index([incidentId])
   @@map("notifications")
 }
 
@@ -179,6 +204,8 @@ model UptimeDailySummary {
   successfulChecks Int         @default(0) @map("successful_checks")
   uptimePercentage Decimal     @db.Decimal(5, 2) @map("uptime_percentage")
   avgResponseMs    Int?        @map("avg_response_ms")
+  maxResponseMs    Int?        @map("max_response_ms")
+  p95ResponseMs    Int?        @map("p95_response_ms")
   application      Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@unique([applicationId, date])
@@ -195,10 +222,11 @@ model AuditLog {
   createdAt DateTime @default(now()) @map("created_at")
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
+  @@index([createdAt(sort: Desc)])
   @@map("audit_logs")
 }
 
-// 13. Model IncidentUpdate
+// 13. IncidentUpdate
 model IncidentUpdate {
   id         Int      @id @default(autoincrement())
   incidentId Int      @map("incident_id")
@@ -208,4 +236,13 @@ model IncidentUpdate {
   incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
   @@map("incident_updates")
+}
+
+// 14. System Settings (retention policies, defaults)
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }
