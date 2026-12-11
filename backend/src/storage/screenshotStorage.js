@@ -76,7 +76,10 @@ function createScreenshotStorage(options = {}) {
             apikey: supabaseKey,
           },
         });
-        return res.ok || res.status === 404;
+        if (!res.ok && res.status !== 404) {
+          throw new Error(`Supabase Storage delete gagal (HTTP ${res.status})`);
+        }
+        return true;
       },
       async readBuffer(relativeKey) {
         const key = normalizeRelativeKey(relativeKey);

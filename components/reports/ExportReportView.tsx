@@ -124,17 +124,27 @@ export function ExportReportView() {
   <div class="footer">Dokumen digenerate langsung dari data database Monitoring System APTIKA.</div>
 </body>
 </html>`;
-      const blob = new Blob([html], { type: "text/html;charset=utf-8;" });
-      const blobUrl = URL.createObjectURL(blob);
-      const printWindow = window.open(blobUrl, "_blank", "noopener,noreferrer");
-      if (printWindow) {
-        printWindow.addEventListener("load", () => {
-          printWindow.print();
-          URL.revokeObjectURL(blobUrl);
-        });
-      } else {
-        URL.revokeObjectURL(blobUrl);
-      }
+      // Print via hidden same-origin iframe (noopener window.open returns null & revokes blob prematurely)
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.srcdoc = html;
+      const cleanup = () => {
+        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+      };
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } finally {
+          setTimeout(cleanup, 1000);
+        }
+      };
+      document.body.appendChild(iframe);
       return;
     }
 

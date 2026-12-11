@@ -351,7 +351,10 @@ async function validateApplicationResponse(app, options = {}) {
       if (result.isUp) return result;
       lastResult = result;
     } catch (err) {
-      const msg = err?.cause?.code || err?.name === "TimeoutError" ? `Timeout (${options.timeoutMs || DEFAULT_TIMEOUT_MS}ms)` : err?.message || "Gagal terhubung ke server";
+      const msg =
+        err?.name === "TimeoutError"
+          ? `Timeout (${options.timeoutMs || DEFAULT_TIMEOUT_MS}ms)`
+          : err?.cause?.code || err?.message || "Gagal terhubung ke server";
       lastResult = {
         isUp: false,
         status: "OFFLINE",

@@ -16,8 +16,8 @@ npm run prisma:generate
 npx prisma migrate deploy
 
 # Buat akun Super Admin pertama (idempotent, tanpa menghapus data)
-$env:BOOTSTRAP_ADMIN_EMAIL="admin@jabarprov.go.id"
-$env:BOOTSTRAP_ADMIN_PASSWORD="GantiPasswordKuat123!"
+$env:ADMIN_EMAIL="admin@jabarprov.go.id"
+$env:ADMIN_PASSWORD="GantiPasswordKuat123!"
 node scripts/bootstrap-admin.js
 
 npm run dev

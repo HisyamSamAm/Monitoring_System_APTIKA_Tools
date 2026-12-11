@@ -10,9 +10,9 @@ const CANONICAL_ROLES = [
 ];
 
 async function bootstrapAdmin({ prisma = defaultPrisma, env = process.env } = {}) {
-  const email = String(env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const name = String(env.ADMIN_NAME || "Super Admin APTIKA").trim();
-  const password = String(env.ADMIN_PASSWORD || "");
+  const email = String(env.ADMIN_EMAIL || env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+  const name = String(env.ADMIN_NAME || env.BOOTSTRAP_ADMIN_NAME || "Super Admin APTIKA").trim();
+  const password = String(env.ADMIN_PASSWORD || env.BOOTSTRAP_ADMIN_PASSWORD || "");
 
   if (!email || !email.includes("@")) {
     throw new Error("ADMIN_EMAIL wajib diisi dengan alamat email yang valid.");

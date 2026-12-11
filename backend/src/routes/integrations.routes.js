@@ -84,6 +84,7 @@ router.post("/test-webhook", async (req, res) => {
     const start = Date.now();
     const response = await fetch(url, {
       method: "POST",
+      redirect: "manual",
       headers: { "Content-Type": "application/json", "User-Agent": "APTIKA-Monitor/2.0" },
       body: JSON.stringify({ event: "test_connection", message: "Ping dari Sistem Monitoring APTIKA" }),
       signal: AbortSignal.timeout(8000),

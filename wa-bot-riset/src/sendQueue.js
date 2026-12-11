@@ -104,6 +104,8 @@ export class SendQueue {
       let timeoutHandle = null;
       try {
         const sendPromise = Promise.resolve(this.sender(item.jid, item.text));
+        // Prevent unhandledRejection if sendPromise settles after timeout wins the race
+        sendPromise.catch(() => {});
         const res =
           this.sendTimeoutMs > 0
             ? await Promise.race([

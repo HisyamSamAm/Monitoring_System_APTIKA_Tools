@@ -25,7 +25,20 @@ const SCREENSHOTS_ROOT = path.resolve(
 
 let globalBrowser = null;
 let browserLaunchPromise = null;
+let browserIdleTimer = null;
 let activeScreenshotJobs = 0;
+
+function scheduleBrowserIdleClose() {
+  if (browserIdleTimer) clearTimeout(browserIdleTimer);
+  browserIdleTimer = setTimeout(async () => {
+    if (activeScreenshotJobs === 0 && globalBrowser) {
+      const b = globalBrowser;
+      globalBrowser = null;
+      await b.close().catch(() => {});
+    }
+  }, 60_000);
+  if (typeof browserIdleTimer.unref === "function") browserIdleTimer.unref();
+}
 
 function sanitizeSegment(value, fallback) {
   if (!value) return fallback;
@@ -67,6 +80,7 @@ function createApp({
 } = {}) {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", 1);
 
   // Jalankan background workers hanya jika diminta (default mati di Vercel/test)
   if (startWorkers && !global._workersStarted) {
@@ -191,6 +205,7 @@ function createApp({
         return res.status(500).json({ message: "Gagal memproses screenshot." });
       } finally {
         activeScreenshotJobs = Math.max(0, activeScreenshotJobs - 1);
+        scheduleBrowserIdleClose();
       }
     }));
   });

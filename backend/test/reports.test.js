@@ -230,7 +230,7 @@ test("reports: GET /api/audit-logs returns 403 for operator/executive and 200 fo
         target: "SystemSetting",
         details: { screenshotRetentionDays: 14 },
         createdAt: new Date(),
-        user: { id: 1, fullName: "Super Admin", email: "admin@jabarprov.go.id", role: { name: "ADMIN" } },
+        user: { id: 1, name: "Super Admin", email: "admin@jabarprov.go.id", role: { name: "ADMIN" } },
       },
     ],
   });

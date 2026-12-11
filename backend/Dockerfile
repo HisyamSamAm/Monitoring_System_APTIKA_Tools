@@ -10,8 +10,11 @@ RUN apt-get update \
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
 RUN npm ci \
     && npm run prisma:generate \
+    && mkdir -p /ms-playwright \
     && if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then npx playwright install --with-deps chromium; fi \
     && npm prune --omit=dev
 
@@ -20,7 +23,7 @@ COPY workers ./workers
 COPY scripts ./scripts
 
 RUN mkdir -p /data/screenshots \
-    && chown -R node:node /app /data
+    && chown -R node:node /app /data /ms-playwright
 
 ENV NODE_ENV=production \
     PORT=3001 \

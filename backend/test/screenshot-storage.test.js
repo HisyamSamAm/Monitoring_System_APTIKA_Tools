@@ -65,6 +65,16 @@ test("supabase screenshotStorage sends authenticated POST/DELETE via native fetc
   assert.match(calls[0].url, /\/storage\/v1\/object\/screenshots\/dlh\/pstr\.webp$/);
   assert.equal(calls[0].auth, "Bearer service-role-secret");
   assert.equal(calls[1].method, "DELETE");
+
+  // Non-404 delete failure MUST throw so retentionWorker preserves DB row for retry
+  const failingStorage = createScreenshotStorage({
+    provider: "supabase",
+    supabaseUrl: "https://demo.supabase.co",
+    supabaseKey: "service-role-secret",
+    bucket: "screenshots",
+    fetchImpl: async () => ({ ok: false, status: 500 }),
+  });
+  await assert.rejects(() => failingStorage.delete("dlh/pstr.webp"), /HTTP 500/);
 });
 
 test("monitoringWorker.getBrowser deduplicates 5 concurrent cold-start launches into 1 Chromium instance", async () => {

@@ -31,7 +31,7 @@ router.get("/", authenticateToken, authorizeRoles("super_admin"), async (req, re
         user: {
           select: {
             id: true,
-            fullName: true,
+            name: true,
             email: true,
             role: { select: { name: true } },
           },
@@ -47,7 +47,7 @@ router.get("/", authenticateToken, authorizeRoles("super_admin"), async (req, re
       target: row.target || "-",
       details: row.details || "",
       createdAt: row.createdAt,
-      userName: row.user?.fullName || "Sistem",
+      userName: row.user?.name || "Sistem",
       userEmail: row.user?.email || "-",
       userRole: row.user?.role?.name || "SYSTEM",
     }));

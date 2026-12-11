@@ -98,7 +98,8 @@ exports.createIncident = async (req, res, next) => {
     }
 
     const now = new Date();
-    const nowStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
+    const nowStr =
+      now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }) + " WIB";
     const initialNote = req.body?.initialNote ? String(req.body.initialNote).trim() : null;
     const timeline = [
       {
@@ -149,7 +150,8 @@ exports.updateIncidentStatus = async (req, res, next) => {
     const nextStatus = rawStatus === "active" ? "open" : rawStatus || incident.status;
     const note = req.body?.note ? String(req.body.note).trim() : "";
     const now = new Date();
-    const nowStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
+    const nowStr =
+      now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }) + " WIB";
     const updatedTimeline = Array.isArray(incident.timeline) ? [...incident.timeline] : [];
 
     if (note) {
@@ -165,9 +167,12 @@ exports.updateIncidentStatus = async (req, res, next) => {
 
     if (nextStatus === "resolved") {
       updateData.resolvedAt = now;
+      updateData.isSuppressed = false;
       updateData.duration = formatDurationMinutes(new Date(incident.createdAt || now), now);
     } else if (nextStatus === "suppressed") {
       updateData.isSuppressed = true;
+    } else {
+      updateData.isSuppressed = false;
     }
 
     const updated = await prisma.incident.update({

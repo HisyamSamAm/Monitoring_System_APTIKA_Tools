@@ -4,6 +4,7 @@ const bcrypt = require("bcryptjs");
 const prisma = require("../db/prisma");
 const { authenticateToken, normalizeRoleKey } = require("../middlewares/auth");
 const { authorizeRoles } = require("../middlewares/rbac");
+const { recordAuditLog } = require("./audit.routes");
 
 const ROLE_KEY_TO_DB_NAME = {
   super_admin: "ADMIN",
@@ -24,6 +25,17 @@ const ROLE_LABELS = {
 
 function formatUserRow(u) {
   const roleKey = normalizeRoleKey(u.role?.name);
+  const formattedLastLogin = u.lastLoginAt
+    ? new Date(u.lastLoginAt).toLocaleString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }) + " WIB"
+    : "Belum pernah login";
+
   return {
     id: String(u.id),
     name: u.name,
@@ -37,15 +49,8 @@ function formatUserRow(u) {
     opdCode: u.department?.code || "",
     opdName: u.department?.name || "Seluruh OPD",
     isActive: u.isActive ?? true,
-    lastLogin: u.lastLoginAt
-      ? new Date(u.lastLoginAt).toLocaleString("id-ID", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        }) + " WIB"
-      : "Belum pernah login",
+    lastLogin: formattedLastLogin,
+    lastLoginAt: formattedLastLogin,
   };
 }
 
@@ -116,6 +121,13 @@ router.post("/", async (req, res, next) => {
       include: { role: true, department: true },
     });
 
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "CREATE_USER",
+      target: created.email,
+      details: { id: created.id, role: dbRoleName, departmentId },
+    });
+
     return res.status(201).json(formatUserRow(created));
   } catch (err) {
     return next(err);
@@ -170,6 +182,13 @@ router.patch("/:id", async (req, res, next) => {
       where: { id },
       data,
       include: { role: true, department: true },
+    });
+
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "UPDATE_USER",
+      target: updated.email,
+      details: { id: updated.id, fields: Object.keys(data).filter((k) => k !== "password") },
     });
 
     return res.json(formatUserRow(updated));

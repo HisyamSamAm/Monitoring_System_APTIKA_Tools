@@ -39,8 +39,8 @@ Copy-Item .env.example .env   # isi DATABASE_URL & JWT_SECRET
 npm ci
 npm run prisma:generate
 npx prisma migrate deploy
-$env:BOOTSTRAP_ADMIN_EMAIL="admin@jabarprov.go.id"
-$env:BOOTSTRAP_ADMIN_PASSWORD="GantiPasswordKuat123!"
+$env:ADMIN_EMAIL="admin@jabarprov.go.id"
+$env:ADMIN_PASSWORD="GantiPasswordKuat123!"
 node scripts/bootstrap-admin.js
 npm run dev
 

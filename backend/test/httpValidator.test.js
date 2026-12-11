@@ -161,13 +161,16 @@ test("validateApplicationResponse retries once on transient failure (flap dampen
       retryDelayMs: 1,
       transport: async () => {
         failAttempts += 1;
-        throw new Error("ECONNREFUSED");
+        const err = new Error("connect failed");
+        err.cause = { code: "ECONNREFUSED" };
+        throw err;
       },
     }
   );
   assert.equal(failAttempts, 2);
   assert.equal(stillDown.isUp, false);
   assert.equal(stillDown.status, "OFFLINE");
+  assert.equal(stillDown.reason, "ECONNREFUSED");
 
   // SSRF blocked before calling transport
   let transportCalled = false;

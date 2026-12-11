@@ -1,6 +1,7 @@
 const tls = require("tls");
 const { URL } = require("url");
 const prisma = require("../src/db/prisma");
+const { assertSafeTargetUrl } = require("../src/security/urlGuard");
 const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
 
 const notifier = createWhatsAppNotifier({ prisma });
@@ -76,7 +77,7 @@ function parseTarget(rawUrl) {
     }
     const u = new URL(finalUrl);
     if (u.protocol !== "https:") return null;
-    return { hostname: u.hostname, port: u.port ? Number(u.port) : 443 };
+    return { url: u.toString(), hostname: u.hostname, port: u.port ? Number(u.port) : 443 };
   } catch {
     return null;
   }
@@ -96,6 +97,12 @@ async function checkOne(app, sslAlerts = [], deps = {}) {
   if (!app.url) return;
   const target = parseTarget(app.url);
   if (!target) return;
+
+  try {
+    await assertSafeTargetUrl(target.url, { resolveDns: !deps.checkCertificate });
+  } catch {
+    return;
+  }
 
   const result = await certChecker(target.hostname, target.port);
   if (result.error || !(result.validTo instanceof Date) || Number.isNaN(result.validTo.getTime())) {

@@ -110,6 +110,19 @@ export function AddApplicationModal({
     }
 
     try {
+      const wasMaintenance = String(editingApp?.status || "").toLowerCase() === "maintenance";
+      const statusUpdate = isEditing
+        ? isMaintenance
+          ? { status: "MAINTENANCE" }
+          : wasMaintenance
+            ? { status: "ONLINE" }
+            : {}
+        : {
+            departmentCode: departmentCode.toLowerCase().replace(/\s+/g, ""),
+            isActive: true,
+            status: isMaintenance ? "MAINTENANCE" : "ONLINE",
+          };
+
       const payload: Record<string, any> = {
         name: name.trim(),
         url: url.trim(),
@@ -117,13 +130,7 @@ export function AddApplicationModal({
         slaTargetPercent: Number(slaTargetPercent),
         expectedKeyword: expectedKeyword.trim() || null,
         followRedirects,
-        ...(isEditing
-          ? { status: isMaintenance ? "MAINTENANCE" : "ONLINE" }
-          : {
-              departmentCode: departmentCode.toLowerCase().replace(/\s+/g, ""),
-              isActive: true,
-              status: isMaintenance ? "MAINTENANCE" : "ONLINE",
-            }),
+        ...statusUpdate,
       };
 
       await apiFetch(isEditing ? `/api/applications/${editingApp!.id}` : "/api/applications", {

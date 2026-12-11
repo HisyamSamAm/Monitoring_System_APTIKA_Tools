@@ -18,6 +18,7 @@ export function createBot({ config, logger, baileys, baileysLogger, normalizeMes
     jitterMs: config.sendJitterMs,
     maxQueue: config.queueMax,
     connectWaitMs: config.connectWaitMs,
+    sendTimeoutMs: config.sendTimeoutMs,
     onSent: (info) => metrics.recordSent(info),
     onFail: ({ jid, error }) => {
       metrics.recordFailed();

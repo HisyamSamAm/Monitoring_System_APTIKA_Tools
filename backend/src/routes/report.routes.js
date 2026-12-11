@@ -58,7 +58,15 @@ function toServiceStatus(appStatus) {
 function getDateKey(dateValue) {
   const d = new Date(dateValue);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString().slice(0, 10);
+  const wib = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  return wib.toISOString().slice(0, 10);
+}
+
+function getWibStartDate(daysBack) {
+  const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  wibNow.setUTCHours(0, 0, 0, 0);
+  wibNow.setUTCDate(wibNow.getUTCDate() - (daysBack - 1));
+  return new Date(wibNow.toISOString().slice(0, 10) + "T00:00:00.000Z");
 }
 
 function computePercentile(values, percentile) {
@@ -86,9 +94,7 @@ router.get("/uptime", authenticateToken, async (req, res, next) => {
     const slaStatusFilter = String(req.query.slaStatus || "all").trim().toLowerCase();
     const search = String(req.query.search || "").trim().toLowerCase();
 
-    const startDate = new Date();
-    startDate.setHours(0, 0, 0, 0);
-    startDate.setDate(startDate.getDate() - (periodDays - 1));
+    const startDate = getWibStartDate(periodDays);
 
     const [allApps, summaries, inactiveEvents] = await Promise.all([
       prisma.application.findMany({
@@ -179,7 +185,7 @@ router.get("/uptime", authenticateToken, async (req, res, next) => {
 
     // Exclude unmeasured (totalChecks === 0) AND MAINTENANCE from lowestUptime ranking
     const eligibleForLowest = measuredItems.filter((i) => i.serviceStatus !== "MAINTENANCE");
-    eligibleForLowest.sort((a, b) => a.uptimePercent - b.uptimePercent);
+    eligibleForLowest.sort((a, b) => a.uptimePercent - b.uptimePercent || b.totalChecks - a.totalChecks);
     const lowestRow = eligibleForLowest[0] || null;
     const lowestUptime = lowestRow
       ? {
@@ -253,20 +259,25 @@ router.get("/response-time", authenticateToken, async (req, res, next) => {
 
     if (range === "24h") {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const logs = prisma.monitoringLog?.findMany
-        ? await prisma.monitoringLog.findMany({
-            where: { checkedAt: { gte: since } },
-            orderBy: { checkedAt: "asc" },
-          })
-        : [];
+      const logs =
+        prisma.monitoringLog?.findMany && appIdSet.size > 0
+          ? await prisma.monitoringLog.findMany({
+              where: {
+                checkedAt: { gte: since },
+                applicationId: { in: [...appIdSet] },
+              },
+              select: { applicationId: true, responseTimeMs: true, checkedAt: true },
+              orderBy: { checkedAt: "asc" },
+            })
+          : [];
 
       for (const log of logs) {
         if (!appIdSet.has(log.applicationId)) continue;
         const ms = Number(log.responseTimeMs);
         if (!Number.isFinite(ms) || ms <= 0) continue;
 
-        const d = new Date(log.checkedAt);
-        const label = `${String(d.getHours()).padStart(2, "0")}:00`;
+        const wib = new Date(new Date(log.checkedAt).getTime() + 7 * 60 * 60 * 1000);
+        const label = `${String(wib.getUTCHours()).padStart(2, "0")}:00`;
 
         if (!perAppBuckets.has(log.applicationId)) perAppBuckets.set(log.applicationId, []);
         perAppBuckets.get(log.applicationId).push({ label, ms });
@@ -334,9 +345,7 @@ router.get("/response-time", authenticateToken, async (req, res, next) => {
 
     // 7d or 30d from uptime_daily_summaries (avgResponseMs / maxResponseMs / p95ResponseMs)
     const days = range === "7d" ? 7 : 30;
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - (days - 1));
+    const since = getWibStartDate(days);
 
     const summaries = await prisma.uptimeDailySummary.findMany({
       where: { date: { gte: since } },
@@ -504,9 +513,7 @@ router.get("/trend", authenticateToken, async (req, res, next) => {
     const rawDays = Number.parseInt(String(req.query.days || "7"), 10);
     const days = rawDays === 30 ? 30 : 7;
 
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - (days - 1));
+    const since = getWibStartDate(days);
 
     const [summaries, apps] = await Promise.all([
       prisma.uptimeDailySummary.findMany({
