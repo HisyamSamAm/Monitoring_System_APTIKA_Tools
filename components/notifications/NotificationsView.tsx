@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Bell, CheckCircle2, RefreshCcw, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { apiFetch } from "@/lib/api-client";
 
 interface NotificationItem {
   id: string;
@@ -22,8 +23,6 @@ const SEVERITY_DOT = {
   info: "bg-brand",
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-
 export function NotificationsView() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -34,11 +33,8 @@ export function NotificationsView() {
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/notifications`);
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(Array.isArray(data) ? data : []);
-      }
+      const data = await apiFetch<NotificationItem[]>("/api/notifications");
+      setNotifications(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Gagal mengambil notifikasi:", err);
     } finally {
@@ -52,7 +48,7 @@ export function NotificationsView() {
 
   const markAsRead = async (id: string) => {
     try {
-      await fetch(`${API_URL}/api/notifications/${id}/read`, {
+      await apiFetch(`/api/notifications/${id}/read`, {
         method: "PATCH",
       });
       fetchNotifications();

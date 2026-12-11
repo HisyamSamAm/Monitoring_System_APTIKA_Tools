@@ -1,113 +1,133 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { apiFetch, clearAuthSession, getAuthToken, setAuthSession } from "@/lib/api-client";
+import {
+  mapRoleKey,
+  roleLabelFor,
+  canRoleEditIncidents,
+  canRoleManageApps,
+  type UserRole,
+} from "@/lib/role-utils";
 
-export type UserRole = "super_admin" | "admin_opd" | "operator" | "executive";
+export type { UserRole };
 
 export interface UserProfile {
   id: string;
   name: string;
   email: string;
-  initials?: string;
+  initials: string;
   role: UserRole;
-  roleLabel?: string;
+  roleLabel: string;
+  departmentId?: number | null;
   opdCode?: string;
   opdName?: string;
-  avatarBg?: string;
+  avatarBg: string;
 }
-
-export const PRESET_ACCOUNTS: UserProfile[] = [
-  {
-    id: "1",
-    name: "Super Admin Diskominfo",
-    email: "admin@diskominfo.go.id",
-    role: "super_admin",
-    roleLabel: "Super Admin APTIKA",
-    avatarBg: "bg-brand text-white",
-  },
-  {
-    id: "2",
-    name: "Operator Jabar",
-    email: "operator@jabarprov.go.id",
-    role: "operator",
-    roleLabel: "Operator / Viewer",
-    avatarBg: "bg-brand text-white",
-  }
-];
 
 interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
-  switchUser: (selectedUser: UserProfile) => void;
-  logout: () => void;
+  isCheckingSession: boolean;
   isLoginModalOpen: boolean;
   setLoginModalOpen: (open: boolean) => void;
+  loginWithCredentials: (email: string, password: string) => Promise<void>;
+  logout: () => void;
   isSuperAdmin: boolean;
   isAdminOpd: boolean;
   isOperator: boolean;
   isExecutive: boolean;
   canManageUsers: boolean;
   canManageSettings: boolean;
+  canDeleteApps: boolean;
+  canManageApps: (targetOpdCode?: string) => boolean;
   canEditIncidents: (targetOpdCode?: string) => boolean;
-  canManageIncidents: (targetOpdCode?: string) => boolean; // <-- Diubah agar menerima argumen
+  canManageIncidents: (targetOpdCode?: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function formatUserProfile(rawUser: any): UserProfile {
+  const roleKey = mapRoleKey(rawUser?.roleKey || rawUser?.role?.name || rawUser?.role);
+  const name = String(rawUser?.name || "Pengguna");
+  const initials =
+    rawUser?.initials ||
+    name
+      .split(" ")
+      .filter(Boolean)
+      .map((n: string) => n[0])
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() ||
+    "US";
+
+  return {
+    id: String(rawUser?.id || ""),
+    name,
+    email: String(rawUser?.email || ""),
+    initials,
+    role: roleKey,
+    roleLabel: roleLabelFor(roleKey),
+    departmentId: rawUser?.departmentId ?? null,
+    opdCode: rawUser?.opdCode || rawUser?.department?.code || undefined,
+    opdName: rawUser?.opdName || rawUser?.department?.name || rawUser?.department || undefined,
+    avatarBg: "bg-brand text-white",
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
   const [isLoginModalOpen, setLoginModalOpen] = useState(false);
 
-  const formatUserData = (rawUser: any): UserProfile => {
-    const rawRoleStr = String(rawUser.role?.name || rawUser.role?.key || rawUser.role || "operator").toLowerCase();
-    
-    let roleKey: UserRole = "operator";
-    let label = "Operator / Viewer";
-
-    if (rawRoleStr.includes("super") || rawRoleStr === "admin") {
-      roleKey = "super_admin";
-      label = "Super Admin APTIKA";
-    } else if (rawRoleStr.includes("opd") || rawRoleStr.includes("admin_opd")) {
-      roleKey = "admin_opd";
-      label = "Admin Perangkat Daerah";
-    } else if (rawRoleStr.includes("exec") || rawRoleStr.includes("eksekutif")) {
-      roleKey = "executive";
-      label = "Eksekutif Viewer";
+  const verifySession = useCallback(async () => {
+    const token = getAuthToken();
+    if (!token) {
+      setUser(null);
+      setIsCheckingSession(false);
+      return;
     }
-
-    return {
-      ...rawUser,
-      role: roleKey,
-      initials: rawUser.initials || rawUser.name?.split(" ").map((n: string) => n[0]).slice(0, 2).join("").toUpperCase() || "US",
-      roleLabel: label,
-      avatarBg: rawUser.avatarBg || "bg-brand text-white",
-    };
-  };
-
-  useEffect(() => {
     try {
-      const savedUser = sessionStorage.getItem("user");
-      if (savedUser) {
-        setUser(formatUserData(JSON.parse(savedUser)));
+      const res = await apiFetch<{ user: any }>("/api/auth/me");
+      if (res?.user) {
+        const formatted = formatUserProfile(res.user);
+        setUser(formatted);
+        setAuthSession(token, res.user);
+      } else {
+        clearAuthSession();
+        setUser(null);
       }
-    } catch (e) {
-      console.error("Gagal membaca session pengguna", e);
+    } catch {
+      clearAuthSession();
+      setUser(null);
+    } finally {
+      setIsCheckingSession(false);
     }
   }, []);
 
-  const switchUser = (selectedUser: UserProfile) => {
-    const formatted = formatUserData(selectedUser);
-    setUser(formatted);
-    sessionStorage.setItem("user", JSON.stringify(formatted));
-    setLoginModalOpen(false);
-    window.location.reload();
+  useEffect(() => {
+    verifySession();
+    const handleExpired = () => {
+      clearAuthSession();
+      setUser(null);
+    };
+    window.addEventListener("auth:expired", handleExpired);
+    return () => window.removeEventListener("auth:expired", handleExpired);
+  }, [verifySession]);
+
+  const loginWithCredentials = async (email: string, password: string) => {
+    const data = await apiFetch<{ token: string; user: any }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    setAuthSession(data.token, data.user);
+    setUser(formatUserProfile(data.user));
   };
 
   const logout = () => {
+    clearAuthSession();
     setUser(null);
-    sessionStorage.removeItem("token");
-    sessionStorage.removeItem("user");
-    window.location.reload();
+    setLoginModalOpen(false);
   };
 
   const isSuperAdmin = user?.role === "super_admin";
@@ -117,37 +137,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const canManageUsers = isSuperAdmin;
   const canManageSettings = isSuperAdmin;
+  const canDeleteApps = isSuperAdmin;
 
-  const canEditIncidents = (targetOpdCode?: string) => {
-    if (!user) return false;
-    if (isSuperAdmin) return true;
-    if (isAdminOpd && targetOpdCode && user.opdCode === targetOpdCode) return true;
-    if (isOperator) return true;
-    return false;
-  };
-
-  // Logika canManageIncidents disamakan dengan canEditIncidents dan menerima argumen targetOpdCode
-  const canManageIncidents = (targetOpdCode?: string) => {
-    return canEditIncidents(targetOpdCode);
-  };
+  const canManageApps = (targetOpdCode?: string) => canRoleManageApps(user, targetOpdCode);
+  const canEditIncidents = (targetOpdCode?: string) => canRoleEditIncidents(user, targetOpdCode);
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        isAuthenticated: !!user,
-        switchUser,
-        logout,
+        isAuthenticated: Boolean(user),
+        isCheckingSession,
         isLoginModalOpen,
         setLoginModalOpen,
+        loginWithCredentials,
+        logout,
         isSuperAdmin,
         isAdminOpd,
         isOperator,
         isExecutive,
         canManageUsers,
         canManageSettings,
+        canDeleteApps,
+        canManageApps,
         canEditIncidents,
-        canManageIncidents, // <-- Dipanggil dengan aman
+        canManageIncidents: canEditIncidents,
       }}
     >
       {children}
@@ -156,9 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth harus digunakan di dalam AuthProvider");
+  return ctx;
 }

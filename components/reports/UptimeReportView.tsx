@@ -5,7 +5,7 @@ import { Search, Activity, TrendingUp, AlertTriangle, Clock, Shield, Loader2 } f
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { initialOpdSummaries } from "@/lib/dashboard-data";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 
 type SlaStatus = "compliant" | "at_risk" | "breached";
 
@@ -55,10 +55,9 @@ export function UptimeReportView() {
 
   useEffect(() => {
     setIsLoading(true);
-    fetch(`${API_URL}/api/applications`)
-      .then(res => res.json())
+    apiFetch<any>("/api/applications")
       .then(json => {
-        const data = json.data || json;
+        const data = json?.data || json;
         
         // Memformat 329 data asli menjadi bentuk Laporan Uptime
         const formatted = data.map((app: any) => {

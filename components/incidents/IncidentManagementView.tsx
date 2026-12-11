@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { IncidentScreenshotArchive } from "./IncidentScreenshotArchive";
 import { initialOpdSummaries } from "@/lib/dashboard-data";
 import { useAuth } from "@/lib/auth-context";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import { getScreenshotArchiveUrl } from "@/lib/screenshot-archive";
 
 const SEVERITY_CONFIG = {
@@ -214,15 +214,10 @@ export function IncidentManagementView() {
   const fetchIncidents = useCallback(async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem("token") || ""; 
-      
-      const [resInc, resApps] = await Promise.all([
-        fetch(`${API_URL}/api/incidents`, { headers: { "Authorization": `Bearer ${token}` } }),
-        fetch(`${API_URL}/api/applications`) // <-- PENYEBABNYA DI SINI: Header token dihapus agar tidak diblokir CORS
+      const [jsonInc, jsonApps] = await Promise.all([
+        apiFetch<any>("/api/incidents"),
+        apiFetch<any>("/api/applications"),
       ]);
-      
-      const jsonInc = await resInc.json();
-      const jsonApps = await resApps.json();
 
       const rawIncidents = Array.isArray(jsonInc) ? jsonInc : (Array.isArray(jsonInc.data) ? jsonInc.data : (jsonInc.incidents || []));
       const rawApps = Array.isArray(jsonApps) ? jsonApps : (Array.isArray(jsonApps.data) ? jsonApps.data : (jsonApps.applications || []));
@@ -315,13 +310,8 @@ export function IncidentManagementView() {
     );
 
     try {
-      const token = localStorage.getItem("token") || "";
-      await fetch(`${API_URL}/api/incidents/${id}/status`, {
+      await apiFetch(`/api/incidents/${id}/status`, {
         method: "PUT",
-        headers: { 
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` 
-        },
         body: JSON.stringify({ status: newStatus, note }),
       });
       fetchIncidents();

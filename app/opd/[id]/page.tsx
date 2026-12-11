@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { 
+import { apiFetch } from "@/lib/api-client";
+import {
   Server, 
   Activity, 
   Clock, 
@@ -72,11 +73,8 @@ export default function OpdDetailPage() {
     const fetchApps = async () => {
       setIsLoading(true);
       try {
-        const res = await fetch("http://localhost:3001/api/applications");
-        if (!res.ok) throw new Error("Gagal mengambil data dari server");
-        
-        const jsonRes = await res.json();
-        const data = jsonRes.data || jsonRes;
+        const jsonRes = await apiFetch<any>("/api/applications");
+        const data = jsonRes?.data || jsonRes;
         
         if (Array.isArray(data)) {
           // Filter hanya aplikasi milik OPD ini

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { X, Globe, Server, Building2, Loader2, ChevronDown } from "lucide-react";
+import { apiFetch } from "@/lib/api-client";
 
 interface AddApplicationModalProps {
   isOpen: boolean;
@@ -31,10 +32,9 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
       setIsDropdownOpen(false);
       setError("");
 
-      fetch("http://localhost:3001/api/applications")
-        .then(res => res.json())
+      apiFetch<any>("/api/applications")
         .then(json => {
-          const data = json.data || json;
+          const data = json?.data || json;
           if (Array.isArray(data)) {
             const uniqueOpds = new Map();
             data.forEach((app: any) => {
@@ -57,22 +57,16 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
     setError("");
 
     try {
-      const res = await fetch("http://localhost:3001/api/applications", {
+      await apiFetch("/api/applications", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name,
           url,
           status: "ONLINE",
-          departmentCode: departmentCode.toLowerCase().replace(/\s+/g, ''),
-          isActive: true
+          departmentCode: departmentCode.toLowerCase().replace(/\s+/g, ""),
+          isActive: true,
         }),
       });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Gagal menambahkan aplikasi");
-      }
 
       onSuccess();
       onClose();

@@ -1,15 +1,5 @@
 import { UserAccount, RoleDefinition } from "@/lib/types/user";
-import { API_URL } from "@/lib/api";
-
-const API_BASE = `${API_URL}/api`;
-
-function getAuthHeaders() {
-  const token = typeof window !== "undefined" ? localStorage.getItem("token") : "";
-  return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+import { apiFetch } from "@/lib/api-client";
 
 export async function getUsers(params?: {
   searchQuery?: string;
@@ -17,11 +7,7 @@ export async function getUsers(params?: {
   isActive?: boolean;
 }): Promise<UserAccount[]> {
   try {
-    const res = await fetch(`${API_BASE}/users`, {
-      headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error("Gagal mengambil data pengguna");
-    let result: UserAccount[] = await res.json();
+    let result = await apiFetch<UserAccount[]>("/api/users");
 
     if (params?.role && params.role !== "all") {
       result = result.filter((u) => u.role === params.role);
@@ -40,41 +26,33 @@ export async function getUsers(params?: {
     }
     return result;
   } catch (err) {
-    console.error(err);
+    console.error("Gagal mengambil data pengguna:", err);
     return [];
   }
 }
 
 export async function getRoles(): Promise<RoleDefinition[]> {
   try {
-    const res = await fetch(`${API_BASE}/roles`, {
-      headers: getAuthHeaders(),
-    });
-    if (!res.ok) throw new Error("Gagal mengambil data role");
-    return await res.json();
+    return await apiFetch<RoleDefinition[]>("/api/roles");
   } catch (err) {
-    console.error(err);
+    console.error("Gagal mengambil data role:", err);
     return [];
   }
 }
 
-export async function saveUser(user: Partial<UserAccount>): Promise<{ success: boolean; userId: string }> {
+export async function saveUser(
+  user: Partial<UserAccount> & { password?: string; departmentId?: number | null }
+): Promise<{ success: boolean; userId: string; message?: string }> {
   try {
     const method = user.id ? "PATCH" : "POST";
-    const url = user.id ? `${API_BASE}/users/${user.id}` : `${API_BASE}/users`;
-
-    const res = await fetch(url, {
+    const path = user.id ? `/api/users/${user.id}` : "/api/users";
+    const data = await apiFetch<{ id?: string }>(path, {
       method,
-      headers: getAuthHeaders(),
       body: JSON.stringify(user),
     });
-
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Gagal menyimpan pengguna");
-
-    return { success: true, userId: data.id || user.id! };
-  } catch (err) {
-    console.error(err);
-    return { success: false, userId: "" };
+    return { success: true, userId: String(data?.id || user.id || "") };
+  } catch (err: any) {
+    console.error("Gagal menyimpan pengguna:", err);
+    return { success: false, userId: "", message: err?.message || "Gagal menyimpan pengguna." };
   }
 }

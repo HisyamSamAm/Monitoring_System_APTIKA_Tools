@@ -7,7 +7,7 @@ import {
 } from "recharts";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 
 const IMPACT_CONFIG = {
   critical: { label: "Kritis", class: "bg-red-100 text-red-700 border-red-200" },
@@ -50,10 +50,9 @@ export function DisruptionReportView() {
     setTrendData(generatedTrends);
 
     // 2. Ambil data asli aplikasi untuk disimulasikan sebagai riwayat
-    fetch(`${API_URL}/api/applications`)
-      .then(res => res.json())
+    apiFetch<any>("/api/applications")
       .then(json => {
-        const apps = json.data || json;
+        const apps = json?.data || json;
         if (!Array.isArray(apps) || apps.length === 0) return;
 
         // Generate 20 riwayat gangguan random dari daftar aplikasi asli

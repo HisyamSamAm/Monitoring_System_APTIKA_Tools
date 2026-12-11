@@ -14,7 +14,8 @@ import {
   X as XIcon,
 } from "lucide-react";
 
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 import { type ServiceStatus } from "@/lib/dashboard-data";
 import { cn } from "@/lib/utils";
 
@@ -46,9 +47,8 @@ function useLiveUptimeServices() {
   useEffect(() => {
     const fetchApps = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/applications`);
-        const json = await res.json();
-        const data = Array.isArray(json.data) ? json.data : Array.isArray(json) ? json : [];
+        const json = await apiFetch<any>("/api/applications");
+        const data = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
 
         const mappedData: UptimeService[] = data.map((app: any) => {
           const statusRaw = app.status ? app.status.toUpperCase() : "ONLINE";
@@ -169,6 +169,7 @@ export function TopUptimeWidget({ limit = 6, onViewAll }: TopUptimeProps) {
 }
 
 export function UptimeList() {
+  const { canManageApps, canDeleteApps } = useAuth();
   const { services: liveServices, refresh } = useLiveUptimeServices();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -179,11 +180,9 @@ export function UptimeList() {
   const handleDeleteApp = async (id: string, name: string) => {
     if (window.confirm(`Apakah kamu yakin ingin menghapus aplikasi "${name}"?`)) {
       try {
-        const res = await fetch(`${API_URL}/api/applications/${id}`, {
+        await apiFetch(`/api/applications/${id}`, {
           method: "DELETE",
         });
-
-        if (!res.ok) throw new Error("Gagal menghapus aplikasi dari server");
         refresh();
       } catch (err: any) {
         alert(err.message || "Terjadi kesalahan saat menghapus");
@@ -252,13 +251,15 @@ export function UptimeList() {
         </div>
 
         {/* TOMBOL TAMBAH WEBSITE */}
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 md:px-4 md:py-1.5 text-xs font-semibold rounded-lg shadow-sm transition-colors whitespace-nowrap ml-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah Website
-        </button>
+        {canManageApps() && (
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 md:px-4 md:py-1.5 text-xs font-semibold rounded-lg shadow-sm transition-colors whitespace-nowrap ml-auto"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Website
+          </button>
+        )}
       </div>
 
       {/* Services list */}
@@ -307,14 +308,16 @@ export function UptimeList() {
                         <p className="font-mono text-sm font-bold text-ink">{service.uptime30Days.toFixed(2)}%</p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteApp(service.id, service.name)}
-                        className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ml-2"
-                        title="Hapus Aplikasi"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canDeleteApps && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteApp(service.id, service.name)}
+                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ml-2"
+                          title="Hapus Aplikasi"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
 

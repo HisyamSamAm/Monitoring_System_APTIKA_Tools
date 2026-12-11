@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 
 export function SslMonitorView() {
   const [services, setServices] = useState<any[]>([]);
@@ -18,10 +18,9 @@ export function SslMonitorView() {
   const [filter, setFilter] = useState<"all" | "warning" | "valid">("all");
 
   useEffect(() => {
-    fetch(`${API_URL}/api/applications`)
-      .then((res) => res.json())
+    apiFetch<any>("/api/applications")
       .then((json) => {
-        const data = json.data || json;
+        const data = json?.data || json;
         
         const validSslApps = data
           .filter((app: any) => app.url && app.sslValidTo)

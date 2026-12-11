@@ -6,7 +6,8 @@ import {
   Loader2, Trash2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
+import { escapeHtml, sanitizeCsvCell } from "@/lib/export-sanitizer";
 
 const FORMAT_ICONS: Record<string, React.ElementType> = {
   pdf: File,
@@ -72,10 +73,9 @@ export function ExportReportView() {
     }
 
     // 2. Ambil data OPD asli dari backend
-    fetch(`${API_URL}/api/applications`)
-      .then(res => res.json())
+    apiFetch<any>("/api/applications")
       .then(json => {
-        const apps = json.data || json;
+        const apps = json?.data || json;
         if (!Array.isArray(apps)) return;
 
         const uniqueOpds = new Map();
@@ -139,56 +139,58 @@ export function ExportReportView() {
     let extension = item.format || "csv";
 
     if (extension === "pdf") {
-      const printWindow = window.open('', '_blank');
+      const safeFileName = escapeHtml(item.fileName);
+      const safeReportType = escapeHtml(item.reportTypeLabel);
+      const safeDateRange = escapeHtml(item.dateRange);
+      const safeOpd = escapeHtml(item.opdLabel);
+      const safeCreatedAt = escapeHtml(item.createdAt);
+      const safeId = escapeHtml(item.id);
+      const html = `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${safeFileName}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 25px; color: #1e293b; }
+  h2 { color: #0284c7; margin-bottom: 5px; }
+  .header-meta { font-size: 12px; color: #64748b; margin-bottom: 20px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12px; }
+  th { background-color: #f1f5f9; color: #334155; }
+  .footer { margin-top: 30px; font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+</style>
+</head>
+<body>
+  <h2>PEMERINTAH PROVINSI JAWA BARAT</h2>
+  <p style="margin: 0; font-weight: bold; font-size: 13px;">Dinas Komunikasi dan Informatika (APTIKA)</p>
+  <div class="header-meta">
+    <p><b>Jenis Laporan:</b> ${safeReportType}</p>
+    <p><b>Rentang Periode:</b> ${safeDateRange}</p>
+    <p><b>Perangkat Daerah (OPD):</b> ${safeOpd}</p>
+    <p><b>Waktu Generate:</b> ${safeCreatedAt}</p>
+  </div>
+  <hr style="border: 0; border-top: 1px solid #cbd5e1;" />
+  <table>
+    <thead><tr><th>Parameter Laporan</th><th>Detail Konfigurasi Sistem</th><th>Status Validasi</th></tr></thead>
+    <tbody>
+      <tr><td>Cakupan Instansi</td><td>${safeOpd}</td><td>Terverifikasi</td></tr>
+      <tr><td>Jenis Audit</td><td>${safeReportType}</td><td>Sesuai Standar Jabar</td></tr>
+      <tr><td>Rentang Tanggal</td><td>${safeDateRange}</td><td>Lengkap</td></tr>
+    </tbody>
+  </table>
+  <div class="footer">Dokumen resmi digenerate melalui Sistem Monitoring APTIKA Jabarprov. ID Dokumen: ${safeId}</div>
+</body>
+</html>`;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8;" });
+      const blobUrl = URL.createObjectURL(blob);
+      const printWindow = window.open(blobUrl, "_blank", "noopener,noreferrer");
       if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>${item.fileName}</title>
-              <style>
-                body { font-family: Arial, sans-serif; padding: 25px; color: #1e293b; }
-                h2 { color: #0284c7; margin-bottom: 5px; }
-                .header-meta { font-size: 12px; color: #64748b; margin-bottom: 20px; line-height: 1.5; }
-                table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-                th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 12px; }
-                th { background-color: #f1f5f9; color: #334155; }
-                .footer { margin-top: 30px; font-size: 10px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 10px; }
-              </style>
-            </head>
-            <body>
-              <h2>PEMERINTAH PROVINSI JAWA BARAT</h2>
-              <p style="margin: 0; font-weight: bold; font-size: 13px;">Dinas Komunikasi dan Informatika (APTIKA)</p>
-              <div class="header-meta">
-                <p><b>Jenis Laporan:</b> ${item.reportTypeLabel}</p>
-                <p><b>Rentang Periode:</b> ${item.dateRange}</p>
-                <p><b>Perangkat Daerah (OPD):</b> ${item.opdLabel}</p>
-                <p><b>Waktu Generate:</b> ${item.createdAt}</p>
-              </div>
-              <hr style="border: 0; border-top: 1px solid #cbd5e1;" />
-              <table>
-                <thead>
-                  <tr>
-                    <th>Parameter Laporan</th>
-                    <th>Detail Konfigurasi Sistem</th>
-                    <th>Status Validasi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr><td>Cakupan Instansi</td><td>${item.opdLabel}</td><td>Terverifikasi</td></tr>
-                  <tr><td>Jenis Audit</td><td>${item.reportTypeLabel}</td><td>Sesuai Standar Jabar</td></tr>
-                  <tr><td>Rentang Tanggal</td><td>${item.dateRange}</td><td>Lengkap</td></tr>
-                </tbody>
-              </table>
-              <div class="footer">
-                Dokumen resmi digenerate secara otomatis melalui Sistem Monitoring APTIKA Jabarprov. ID Dokumen: ${item.id}
-              </div>
-              <script>
-                window.onload = function() { window.print(); };
-              </script>
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
+        printWindow.addEventListener("load", () => {
+          printWindow.print();
+          URL.revokeObjectURL(blobUrl);
+        });
+      } else {
+        URL.revokeObjectURL(blobUrl);
       }
       return;
     }
@@ -203,17 +205,17 @@ export function ExportReportView() {
         <head><meta charset="utf-8"/></head>
         <body>
           <h3>REKAP LAPORAN SISTEM MONITORING APTIKA</h3>
-          <p><b>Jenis Laporan:</b> ${item.reportTypeLabel}</p>
-          <p><b>Rentang Periode:</b> ${item.dateRange}</p>
-          <p><b>Perangkat Daerah:</b> ${item.opdLabel}</p>
-          <p><b>Dibuat Pada:</b> ${item.createdAt}</p>
+          <p><b>Jenis Laporan:</b> ${escapeHtml(item.reportTypeLabel)}</p>
+          <p><b>Rentang Periode:</b> ${escapeHtml(item.dateRange)}</p>
+          <p><b>Perangkat Daerah:</b> ${escapeHtml(item.opdLabel)}</p>
+          <p><b>Dibuat Pada:</b> ${escapeHtml(item.createdAt)}</p>
           <table border="1">
             <tr style="background-color: #0284c7; color: #ffffff;">
               <th>Parameter Laporan</th><th>Detail Konfigurasi</th><th>Status Sistem</th>
             </tr>
-            <tr><td>Perangkat Daerah (OPD)</td><td>${item.opdLabel}</td><td>Aktif</td></tr>
-            <tr><td>Jenis Audit</td><td>${item.reportTypeLabel}</td><td>Tervalidasi</td></tr>
-            <tr><td>Rentang Waktu</td><td>${item.dateRange}</td><td>Selesai</td></tr>
+            <tr><td>Perangkat Daerah (OPD)</td><td>${escapeHtml(item.opdLabel)}</td><td>Aktif</td></tr>
+            <tr><td>Jenis Audit</td><td>${escapeHtml(item.reportTypeLabel)}</td><td>Tervalidasi</td></tr>
+            <tr><td>Rentang Waktu</td><td>${escapeHtml(item.dateRange)}</td><td>Selesai</td></tr>
           </table>
         </body>
         </html>
@@ -221,15 +223,18 @@ export function ExportReportView() {
       mimeType = "application/vnd.ms-excel;charset=utf-8;";
       downloadExtension = "xls";
     } else {
-      fileContent = "REKAP LAPORAN SISTEM MONITORING APTIKA\n" +
-                    `Jenis Laporan,"${item.reportTypeLabel}"\n` +
-                    `Rentang Periode,"${item.dateRange}"\n` +
-                    `Perangkat Daerah,"${item.opdLabel}"\n` +
-                    `Dibuat Pada,"${item.createdAt}"\n\n` +
-                    "Parameter Utama,Keterangan Rekap,Status Validasi\n" +
-                    `Instansi / OPD,"${item.opdLabel}",Tervalidasi\n` +
-                    `Cakupan Audit,"${item.reportTypeLabel}",Selesai\n` +
-                    `Periode Waktu,"${item.dateRange}",Aktif\n`;
+      fileContent = [
+        "REKAP LAPORAN SISTEM MONITORING APTIKA",
+        `Jenis Laporan,${sanitizeCsvCell(item.reportTypeLabel)}`,
+        `Rentang Periode,${sanitizeCsvCell(item.dateRange)}`,
+        `Perangkat Daerah,${sanitizeCsvCell(item.opdLabel)}`,
+        `Dibuat Pada,${sanitizeCsvCell(item.createdAt)}`,
+        "",
+        "Parameter Utama,Keterangan Rekap,Status Validasi",
+        `Instansi / OPD,${sanitizeCsvCell(item.opdLabel)},Tervalidasi`,
+        `Cakupan Audit,${sanitizeCsvCell(item.reportTypeLabel)},Selesai`,
+        `Periode Waktu,${sanitizeCsvCell(item.dateRange)},Aktif`,
+      ].join("\n");
       mimeType = "text/csv;charset=utf-8;";
       downloadExtension = "csv";
     }
@@ -245,6 +250,7 @@ export function ExportReportView() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (

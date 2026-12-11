@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { AlertOctagon, AlertTriangle, CheckCircle2, Eye, Info } from "lucide-react";
 
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import {
   type IncidentItem,
@@ -47,12 +47,7 @@ function useLiveIncidents() {
 
   const fetchIncidents = async () => {
     try {
-      const token = localStorage.getItem("token") || ""; 
-      const res = await fetch(`${API_URL}/api/incidents`, {
-        headers: { "Authorization": `Bearer ${token}` }
-      });
-      
-      const json = await res.json();
+      const json = await apiFetch<any>("/api/incidents");
       
       // Ambil array data dengan aman berapapun bentuk bungkusannya
       const data = Array.isArray(json) 
@@ -137,17 +132,10 @@ export function DashboardIncidentList({ limit = 5, applications }: DashboardInci
 
   const handleUpdateStatus = async (id: string, newStatus: IncidentStatus, note?: string) => {
     try {
-      const token = localStorage.getItem("token") || "";
-      const res = await fetch(`${API_URL}/api/incidents/${id}/status`, {
+      await apiFetch(`/api/incidents/${id}/status`, {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({ status: newStatus, note })
+        body: JSON.stringify({ status: newStatus, note }),
       });
-
-      if (!res.ok) throw new Error("Gagal mengupdate status insiden ke server.");
       refresh();
       setModalOpen(false);
     } catch (error: any) {
@@ -265,17 +253,10 @@ export function IncidentTable({ limit, showTitleHeader = true }: IncidentTablePr
 
   const handleUpdateStatus = async (id: string, newStatus: IncidentStatus, note?: string) => {
     try {
-      const token = localStorage.getItem("token") || "";
-      const res = await fetch(`${API_URL}/api/incidents/${id}/status`, {
+      await apiFetch(`/api/incidents/${id}/status`, {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({ status: newStatus, note })
+        body: JSON.stringify({ status: newStatus, note }),
       });
-
-      if (!res.ok) throw new Error("Gagal mengupdate status insiden ke server.");
       refresh();
     } catch (error: any) {
       alert(error.message || "Terjadi kesalahan sistem.");

@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import { SidebarBadge, type SidebarBadgeVariant } from "@/components/ui/SidebarBadge";
 import { useAuth } from "@/lib/auth-context";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 
 export type NavTabId =
   | "dashboard"
@@ -74,9 +74,8 @@ export function MonitoringSidebar({
 
   const fetchAppCount = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/applications`);
-      const json = await res.json();
-      const data = Array.isArray(json.data) ? json.data : Array.isArray(json) ? json : [];
+      const json = await apiFetch<any>("/api/applications");
+      const data = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
       
       setTotalAppsCount(data.length);
 
@@ -95,12 +94,8 @@ export function MonitoringSidebar({
 
   const fetchIncidentCount = async () => {
     try {
-      const token = localStorage.getItem("token") || "";
-      const res = await fetch(`${API_URL}/api/incidents`, {
-        headers: { "Authorization": `Bearer ${token}` }
-      });
-      const json = await res.json();
-      const data = Array.isArray(json.data) ? json.data : Array.isArray(json) ? json : [];
+      const json = await apiFetch<any>("/api/incidents");
+      const data = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
       
       const activeCount = data.filter((inc: any) => inc.status !== "resolved").length;
       setActiveIncidentCount(activeCount);

@@ -8,7 +8,7 @@ import {
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { initialOpdSummaries } from "@/lib/dashboard-data";
-import { API_URL } from "@/lib/api";
+import { apiFetch } from "@/lib/api-client";
 
 const RANGE_LABELS: Record<string, string> = {
   "24h": "24 Jam Terakhir",
@@ -68,10 +68,9 @@ export function ResponseTimeView() {
   // Menarik 329 data aplikasi asli dari backend API
   useEffect(() => {
     setIsLoading(true);
-    fetch(`${API_URL}/api/applications`)
-      .then(res => res.json())
+    apiFetch<any>("/api/applications")
       .then(json => {
-        const data = json.data || json;
+        const data = json?.data || json;
         
         // Memformat data asli dan membuat simulasi angka latensi yang realistis
         const formatted = data.map((app: any, index: number) => {
