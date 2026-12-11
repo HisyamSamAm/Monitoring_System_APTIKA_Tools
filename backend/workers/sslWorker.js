@@ -1,9 +1,8 @@
 const tls = require("tls");
 const { URL } = require("url");
-const { PrismaClient } = require("@prisma/client");
+const prisma = require("../src/db/prisma");
 const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
 
-const prisma = new PrismaClient();
 const notifier = createWhatsAppNotifier({ prisma });
 
 const INTERVAL_MS = 6 * 60 * 60 * 1000; // Setiap 6 jam

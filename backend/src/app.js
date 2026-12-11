@@ -24,11 +24,15 @@ function sanitizeSegment(value, fallback) {
   return cleaned || fallback;
 }
 
-function createApp({ readiness = async () => ({ database: "error", redis: "error" }) } = {}) {
+function createApp({
+  readiness = async () => ({ database: "error", redis: "error" }),
+  screenshotsEnabled = true,
+  startWorkers = !process.env.VERCEL,
+} = {}) {
   const app = express();
 
   // Jalankan background workers hanya jika TIDAK berjalan di Vercel (serverless)
-  if (!process.env.VERCEL && !global._workersStarted) {
+  if (startWorkers && !global._workersStarted) {
     global._workersStarted = true;
     try {
       const { startSslWorker } = require("../workers/sslWorker");
@@ -56,7 +60,9 @@ function createApp({ readiness = async () => ({ database: "error", redis: "error
   // ==========================================
   // ENDPOINT REAL-TIME SCREENSHOT PLAYWRIGHT
   // ==========================================
-  app.get("/api/screenshot", async (req, res) => {
+  app.get("/api/screenshot", async (req, res, next) => {
+    if (!screenshotsEnabled) return next();
+
     const targetUrl = req.query.url;
     if (!targetUrl) return res.status(400).send("URL diperlukan");
 

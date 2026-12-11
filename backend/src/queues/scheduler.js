@@ -1,8 +1,6 @@
-const { PrismaClient } = require("@prisma/client");
+const prisma = require("../db/prisma");
 const { getRedisConnection } = require("./connection");
 const { Queue } = require("bullmq");
-
-const prisma = new PrismaClient();
 
 async function main() {
   const connection = await getRedisConnection();

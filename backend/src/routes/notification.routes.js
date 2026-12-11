@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../db/prisma');
 
 // GET /api/notifications - Ambil daftar notifikasi (Include data Incident)
 router.get('/', async (req, res) => {

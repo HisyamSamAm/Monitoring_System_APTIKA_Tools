@@ -1,9 +1,7 @@
 const express = require('express');
 const router = express.Router();
 
-// 1. KITA UBAH BAGIAN INI: Memanggil Prisma secara langsung dari library bawaannya
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../db/prisma');
 
 const { 
   getAllApplications, 

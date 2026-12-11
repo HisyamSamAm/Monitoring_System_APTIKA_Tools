@@ -1,9 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
-const { PrismaClient } = require("@prisma/client");
-
-const prisma = new PrismaClient();
+const prisma = require("../src/db/prisma");
 
 const SCREENSHOTS_ROOT = path.join(__dirname, "..", "..", "public", "screenshots");
 // UBAH: Interval diubah menjadi 12 jam (12 jam x 60 menit x 60 detik x 1000 ms)
