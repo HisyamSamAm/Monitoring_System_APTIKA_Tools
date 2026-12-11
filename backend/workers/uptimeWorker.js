@@ -1,216 +1,314 @@
-const axios = require('axios');
-const https = require('https');
-const prisma = require('../src/db/prisma');
-const { createWhatsAppNotifier } = require('../src/notifier/whatsappNotifier');
+const prisma = require("../src/db/prisma");
+const { validateApplicationResponse } = require("../src/checker/httpValidator");
+const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
+
 const notifier = createWhatsAppNotifier({ prisma });
 
-const NODE_NAME = "Monitor Lokal";
+const NODE_NAME = "Monitor Utama APTIKA";
+const TICK_INTERVAL_MS = 5_000;
+const DEFAULT_CONCURRENCY = Number.parseInt(process.env.CHECK_CONCURRENCY || "25", 10) || 25;
+
 let cachedNodeId = null;
+let isTickRunning = false;
+let tickHandle = null;
 
-async function getMonitoringNodeId() {
+function isAppDueForCheck(app, nowMs = Date.now()) {
+  if (!app || app.isActive === false || !app.url) return false;
+  if (String(app.status || "").toUpperCase() === "MAINTENANCE") return false;
+  if (!app.lastCheckedAt) return true;
+  const intervalMs = Math.max(30, Number(app.intervalSeconds || 300)) * 1000;
+  const lastMs = new Date(app.lastCheckedAt).getTime();
+  if (Number.isNaN(lastMs)) return true;
+  return nowMs - lastMs >= intervalMs;
+}
+
+function computeWibDateBucket(now = new Date()) {
+  // Shift to Asia/Jakarta (UTC+7) so daily SLA summaries align with WIB midnight
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
+}
+
+function computeRollingAverage(prevAvg, prevCount, nextValue) {
+  const safeNext = Number(nextValue) || 0;
+  const safeCount = Math.max(0, Number(prevCount) || 0);
+  if (safeCount === 0 || prevAvg == null) return Math.round(safeNext);
+  return Math.round((Number(prevAvg) * safeCount + safeNext) / (safeCount + 1));
+}
+
+function formatDurationMinutes(startedAt, endedAt) {
+  const diffMs = Math.max(0, endedAt.getTime() - startedAt.getTime());
+  const mins = Math.max(1, Math.round(diffMs / 60000));
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} jam ${m} mnt` : `${h} jam`;
+  }
+  return `${mins} mnt`;
+}
+
+async function getMonitoringNodeId(db = prisma) {
   if (cachedNodeId) return cachedNodeId;
-
-  let node = await prisma.monitoringNode.findFirst({ where: { name: NODE_NAME } });
+  let node = await db.monitoringNode.findFirst({ where: { name: NODE_NAME } });
   if (!node) {
-    node = await prisma.monitoringNode.create({ 
-      data: { 
-        name: NODE_NAME, 
-        isActive: true,
-        location: "Lokal" 
-      } 
+    node = await db.monitoringNode.findFirst();
+  }
+  if (!node) {
+    node = await db.monitoringNode.create({
+      data: { name: NODE_NAME, isActive: true, location: "Lokal / Cloud" },
     });
   }
   cachedNodeId = node.id;
   return cachedNodeId;
 }
 
-const httpsAgent = new https.Agent({  
-  rejectUnauthorized: false 
-});
-
-// PERBAIKAN UTAMA: Fungsi untuk menjalankan pengecekan secara PARALEL
-async function runInChunks(items, size, worker) {
-  for (let i = 0; i < items.length; i += size) {
-    const chunk = items.slice(i, i + size);
-    await Promise.all(chunk.map(worker));
-  }
+async function runWithConcurrency(items, concurrency, fn) {
+  const queue = [...items];
+  const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+    while (queue.length > 0) {
+      const item = queue.shift();
+      if (item !== undefined) await fn(item);
+    }
+  });
+  await Promise.all(workers);
 }
 
-// Fungsi untuk mengecek SATU aplikasi
-async function checkOneApp(app, monitoringNodeId, newIncidents = []) {
-  if (!app.url) return;
+async function checkOneApp(app, monitoringNodeId, state, deps = {}) {
+  const db = deps.prisma || prisma;
+  const validator = deps.validateApplicationResponse || validateApplicationResponse;
+  const onOutageCapture = deps.captureSingleApp;
+  const now = deps.now ? deps.now() : new Date();
 
-  const startTime = Date.now();
-  let responseTimeMs = 0;
-  let isUp = false;
-  let statusCode = null;
-  let errorMessage = null;
-
-  try {
-    const response = await axios.get(app.url, { 
-      timeout: 15000,
-      httpsAgent,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*/*;q=0.8',
-        'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7',
-        'Connection': 'keep-alive'
-      }
-    });
-    
-    responseTimeMs = Date.now() - startTime;
-    statusCode = response.status;
-    if (response.status >= 200 && response.status < 400) {
-      isUp = true;
-    }
-  } catch (error) {
-    responseTimeMs = Date.now() - startTime;
-    isUp = false;
-    statusCode = error.response ? error.response.status : null;
-    errorMessage = error.message;
-  }
-
-  const WARNING_THRESHOLD_MS = 5000;
-  let appStatus = "ONLINE";
-  if (!isUp) appStatus = "OFFLINE";
-  else if (responseTimeMs > WARNING_THRESHOLD_MS) appStatus = "WARNING";
+  const result = await validator(app);
+  const { isUp, status: appStatus, statusCode, responseTimeMs, isWafProtected, reason } = result;
 
   try {
-    await prisma.monitoringLog.create({
+    await db.monitoringLog.create({
       data: {
         applicationId: app.id,
         monitoringNodeId,
         statusCode,
         responseTimeMs,
         isUp,
-        errorMessage,
-        checkedAt: new Date(),
+        errorMessage: isUp ? null : reason,
+        checkedAt: now,
       },
     });
 
-    await prisma.application.update({
+    await db.application.update({
       where: { id: app.id },
-      data: { status: appStatus },
+      data: {
+        status: appStatus,
+        lastCheckedAt: now,
+        lastLatencyMs: responseTimeMs,
+        lastStatusCode: statusCode,
+        lastCheckReason: reason,
+        isWafProtected: Boolean(isWafProtected),
+      },
     });
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const existingSummary = await prisma.uptimeDailySummary.findFirst({
-      where: { applicationId: app.id, date: today },
+    const todayBucket = computeWibDateBucket(now);
+    const existingSummary = await db.uptimeDailySummary.findFirst({
+      where: { applicationId: app.id, date: todayBucket },
     });
 
     if (existingSummary) {
       const newTotalChecks = existingSummary.totalChecks + 1;
       const newSuccessfulChecks = existingSummary.successfulChecks + (isUp ? 1 : 0);
-      const newUptimePercentage = (newSuccessfulChecks / newTotalChecks) * 100;
+      const newUptimePercentage = Number(((newSuccessfulChecks / newTotalChecks) * 100).toFixed(2));
+      const newAvg = isUp
+        ? computeRollingAverage(existingSummary.avgResponseMs, existingSummary.successfulChecks, responseTimeMs)
+        : existingSummary.avgResponseMs;
+      const newMax =
+        existingSummary.maxResponseMs == null
+          ? responseTimeMs
+          : Math.max(existingSummary.maxResponseMs, responseTimeMs);
 
-      await prisma.uptimeDailySummary.update({
-        where: { id: existingSummary.id },
-        data: {
+      await db.uptimeDailySummary.upsert({
+        where: { applicationId_date: { applicationId: app.id, date: todayBucket } },
+        update: {
           totalChecks: newTotalChecks,
           successfulChecks: newSuccessfulChecks,
           uptimePercentage: newUptimePercentage,
-          avgResponseMs: responseTimeMs,
+          avgResponseMs: newAvg,
+          maxResponseMs: newMax,
+        },
+        create: {
+          applicationId: app.id,
+          date: todayBucket,
+          totalChecks: newTotalChecks,
+          successfulChecks: newSuccessfulChecks,
+          uptimePercentage: newUptimePercentage,
+          avgResponseMs: newAvg,
+          maxResponseMs: newMax,
         },
       });
     } else {
-      await prisma.uptimeDailySummary.create({
-        data: {
+      await db.uptimeDailySummary.upsert({
+        where: { applicationId_date: { applicationId: app.id, date: todayBucket } },
+        update: {
+          totalChecks: { increment: 1 },
+          successfulChecks: { increment: isUp ? 1 : 0 },
+        },
+        create: {
           applicationId: app.id,
-          date: today,
+          date: todayBucket,
           totalChecks: 1,
           successfulChecks: isUp ? 1 : 0,
           uptimePercentage: isUp ? 100.0 : 0.0,
           avgResponseMs: responseTimeMs,
+          maxResponseMs: responseTimeMs,
         },
       });
     }
 
-    if (!isUp) {
-      const activeIncident = await prisma.incident.findFirst({
-        where: { applicationId: app.id, status: { not: "resolved" } },
-      });
+    const activeIncident = await db.incident.findFirst({
+      where: { applicationId: app.id, status: { not: "resolved" } },
+    });
 
+    if (!isUp) {
       if (!activeIncident) {
-        const detectedAt = Date.now(); // t0: saat gangguan terdeteksi (titik ukur delay alerting)
-        const incident = await prisma.incident.create({
+        const detectedAt = now.getTime();
+        const nowStr = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }) + " WIB";
+        const incident = await db.incident.create({
           data: {
             applicationId: app.id,
+            opdName: app.department?.name || null,
             severity: "CRITICAL",
             status: "open",
-            startedAt: new Date(detectedAt).toISOString(),
-            cause: `Sistem pendeteksi otomatis mendeteksi ${app.name} tidak merespon (timeout/down).`,
-            timeline: [],
+            startedAt: now.toISOString(),
+            duration: "Berlangsung",
+            cause: `Layanan ${app.name} terdeteksi Non-Aktif (${reason}).`,
+            timeline: [{ time: nowStr, note: `Status berubah menjadi Non-Aktif: ${reason}` }],
           },
         });
-        // Kumpulkan dulu; dikirim sebagai satu paket setelah seluruh siklus cek selesai.
-        newIncidents.push({
+        state.newIncidents.push({
           incidentId: incident.id,
           app: { id: app.id, name: app.name, url: app.url },
           detectedAt,
-          // Jika aplikasi punya target WA khusus (misal nomor PIC / grup OPD), ikut disertakan
           targets: app.waTarget || app.picPhone || null,
         });
+
+        // Event-driven outage screenshot (non-blocking)
+        if (typeof onOutageCapture === "function" && process.env.SCREENSHOTS_ENABLED !== "false") {
+          Promise.resolve(onOutageCapture(app)).catch((err) =>
+            console.warn(`[uptimeWorker] Screenshot gagal untuk ${app.name}:`, err.message)
+          );
+        }
       }
+    } else if (activeIncident && !activeIncident.isSuppressed) {
+      // Auto-recovery: close open Non-Aktif record automatically when service responds normally
+      const nowStr = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }) + " WIB";
+      const timeline = Array.isArray(activeIncident.timeline) ? [...activeIncident.timeline] : [];
+      timeline.push({
+        time: nowStr,
+        note: `Layanan terdeteksi kembali Aktif secara otomatis (${reason}).`,
+      });
+      await db.incident.update({
+        where: { id: activeIncident.id },
+        data: {
+          status: "resolved",
+          resolvedAt: now,
+          duration: formatDurationMinutes(new Date(activeIncident.createdAt || now), now),
+          timeline,
+        },
+      });
+      state.autoRecovered += 1;
     }
   } catch (dbError) {
-    console.error(`  ❌ Gagal simpan hasil cek untuk ${app.name}:`, dbError.message);
+    console.error(`❌ Gagal simpan hasil cek untuk ${app.name}:`, dbError.message);
   }
 }
 
-async function runUptimeCheck() {
-  console.log("🔄 Memulai pemeriksaan kesehatan aplikasi (Uptime & Ping) secara Paralel...");
+async function runDueChecks(deps = {}) {
+  if (isTickRunning) {
+    return { skipped: true, checked: 0, newlyInactive: 0, autoRecovered: 0 };
+  }
+
+  isTickRunning = true;
+  const db = deps.prisma || prisma;
+  const activeNotifier = deps.notifier || notifier;
+  const now = deps.now ? deps.now() : new Date();
+  const forceAll = Boolean(deps.forceAll);
+  const concurrency = Number(deps.concurrency || DEFAULT_CONCURRENCY);
 
   try {
-    const monitoringNodeId = await getMonitoringNodeId();
-    const apps = await prisma.application.findMany({ where: { isActive: true } });
+    const monitoringNodeId = await getMonitoringNodeId(db);
+    const apps = await db.application.findMany({
+      where: { isActive: true },
+      include: { department: true },
+    });
 
-    // JALANKAN 20 APLIKASI SEKALIGUS (Konkurensi)
-    const newIncidents = [];
-    await runInChunks(apps, 20, (app) => checkOneApp(app, monitoringNodeId, newIncidents));
+    const dueApps = forceAll
+      ? apps.filter((a) => a.url && String(a.status || "").toUpperCase() !== "MAINTENANCE")
+      : apps.filter((a) => isAppDueForCheck(a, now.getTime()));
 
-    console.log("✅ Pemeriksaan uptime selesai.");
+    if (dueApps.length === 0) {
+      return { skipped: false, checked: 0, newlyInactive: 0, autoRecovered: 0 };
+    }
 
-    // Kirim alert WhatsApp (ke Grup & Chat Pribadi) untuk insiden baru.
-    // Sengaja tidak di-await agar siklus cek berikutnya tidak tertahan kalau bot WA lambat / sedang antre.
-    if (newIncidents.length > 0) {
-      notifier
-        .notifyNewIncidents(newIncidents)
+    const state = { newIncidents: [], autoRecovered: 0 };
+    await runWithConcurrency(dueApps, concurrency, (app) =>
+      checkOneApp(app, monitoringNodeId, state, deps)
+    );
+
+    if (state.newIncidents.length > 0) {
+      activeNotifier
+        .notifyNewIncidents(state.newIncidents)
         .then((res) => {
           if (!res?.skipped) {
-            console.log(`📲 [WA] Alert insiden selesai diproses (sent: ${res.sent}, queued: ${res.queued}, failed: ${res.failed})`);
+            console.log(
+              `📲 [WA] Alert Non-Aktif diproses (sent: ${res.sent}, queued: ${res.queued}, failed: ${res.failed})`
+            );
           }
         })
         .catch((err) => console.error("[WA] Notifier error:", err.message));
     }
 
-    // --- START PEMBERSIHAN OTOMATIS 12 JAM ---
-    const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000);
-    try {
-      const deletedLogs = await prisma.monitoringLog.deleteMany({
-        where: {
-          checkedAt: {
-            lt: twelveHoursAgo,
-          },
-        },
-      });
-      console.log(`🧹 Membersihkan ${deletedLogs.count} log lama.`);
-    } catch (cleanupErr) {
-      console.error("Gagal membersihkan log lama:", cleanupErr.message);
-    }
-    // --- END PEMBERSIHAN OTOMATIS 12 JAM ---
-
+    return {
+      skipped: false,
+      checked: dueApps.length,
+      newlyInactive: state.newIncidents.length,
+      autoRecovered: state.autoRecovered,
+    };
   } catch (err) {
     console.error("❌ Gagal menjalankan worker uptime:", err.message);
+    return { skipped: false, checked: 0, newlyInactive: 0, autoRecovered: 0, error: err.message };
+  } finally {
+    isTickRunning = false;
   }
 }
 
-function startUptimeWorker() {
-  console.log("🕒 Worker pemantau uptime berjalan setiap 60 detik.");
-  runUptimeCheck(); 
-  // Interval dinaikkan jadi 60 detik agar tidak terlalu membebani database
-  setInterval(runUptimeCheck, 60 * 1000);
+// Backwards-compatible alias for tests/manual execution
+async function runUptimeCheck(deps = {}) {
+  return runDueChecks({ forceAll: true, ...deps });
 }
 
-module.exports = { startUptimeWorker, runUptimeCheck };
+function startUptimeWorker() {
+  let captureSingleApp = null;
+  try {
+    ({ captureSingleApp } = require("./monitoringWorker"));
+  } catch {
+    captureSingleApp = null;
+  }
+
+  console.log(`🕒 [uptimeWorker] Due-based scheduler aktif (tick ${TICK_INTERVAL_MS / 1000}d, concurrency ${DEFAULT_CONCURRENCY}).`);
+  runDueChecks({ captureSingleApp });
+  tickHandle = setInterval(() => runDueChecks({ captureSingleApp }), TICK_INTERVAL_MS);
+}
+
+function stopUptimeWorker() {
+  if (tickHandle) {
+    clearInterval(tickHandle);
+    tickHandle = null;
+  }
+}
+
+module.exports = {
+  startUptimeWorker,
+  stopUptimeWorker,
+  runDueChecks,
+  runUptimeCheck,
+  isAppDueForCheck,
+  computeWibDateBucket,
+  computeRollingAverage,
+};

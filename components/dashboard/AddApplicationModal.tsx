@@ -1,53 +1,99 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Globe, Server, Building2, Loader2, ChevronDown } from "lucide-react";
+import { X, Globe, Server, Building2, Loader2, ChevronDown, Timer } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
+
+export interface EditableApplication {
+  id: string;
+  name: string;
+  url: string;
+  opdCode: string;
+  intervalSeconds?: number;
+  slaTargetPercent?: number;
+  expectedKeyword?: string | null;
+  followRedirects?: boolean;
+  status?: string;
+}
 
 interface AddApplicationModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  editingApp?: EditableApplication | null;
 }
 
-export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicationModalProps) {
+const INTERVAL_PRESETS = [
+  { value: 30, label: "30 dtk" },
+  { value: 60, label: "60 dtk" },
+  { value: 300, label: "300 dtk (5m)" },
+  { value: 600, label: "600 dtk (10m)" },
+];
+
+export function AddApplicationModal({
+  isOpen,
+  onClose,
+  onSuccess,
+  editingApp = null,
+}: AddApplicationModalProps) {
+  const isEditing = Boolean(editingApp);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [departmentCode, setDepartmentCode] = useState("");
+  const [intervalSeconds, setIntervalSeconds] = useState<number>(300);
+  const [slaTargetPercent, setSlaTargetPercent] = useState<number>(99.5);
+  const [expectedKeyword, setExpectedKeyword] = useState("");
+  const [followRedirects, setFollowRedirects] = useState(true);
+  const [isMaintenance, setIsMaintenance] = useState(false);
   const [isCustomOpd, setIsCustomOpd] = useState(false);
-  
-  const [opdList, setOpdList] = useState<{code: string, name: string}[]>([]);
+
+  const [opdList, setOpdList] = useState<{ code: string; name: string }[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-
-  // State untuk custom dropdown
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    setError("");
+    setIsDropdownOpen(false);
+
+    if (editingApp) {
+      setName(editingApp.name || "");
+      setUrl(editingApp.url || "");
+      setDepartmentCode(editingApp.opdCode || "");
+      setIntervalSeconds(editingApp.intervalSeconds || 300);
+      setSlaTargetPercent(editingApp.slaTargetPercent ?? 99.5);
+      setExpectedKeyword(editingApp.expectedKeyword || "");
+      setFollowRedirects(editingApp.followRedirects !== false);
+      setIsMaintenance(String(editingApp.status || "").toLowerCase() === "maintenance");
+      setIsCustomOpd(false);
+    } else {
       setName("");
       setUrl("");
       setDepartmentCode("");
+      setIntervalSeconds(300);
+      setSlaTargetPercent(99.5);
+      setExpectedKeyword("");
+      setFollowRedirects(true);
+      setIsMaintenance(false);
       setIsCustomOpd(false);
-      setIsDropdownOpen(false);
-      setError("");
-
-      apiFetch<any>("/api/applications")
-        .then(json => {
-          const data = json?.data || json;
-          if (Array.isArray(data)) {
-            const uniqueOpds = new Map();
-            data.forEach((app: any) => {
-              if (app.department?.code) {
-                uniqueOpds.set(app.department.code, app.department.name || app.department.code);
-              }
-            });
-            setOpdList(Array.from(uniqueOpds, ([code, name]) => ({ code, name })));
-          }
-        })
-        .catch(err => console.error("Gagal load daftar OPD:", err));
     }
-  }, [isOpen]);
+
+    apiFetch<any>("/api/applications")
+      .then((json) => {
+        const data = json?.data || json;
+        if (Array.isArray(data)) {
+          const uniqueOpds = new Map<string, string>();
+          data.forEach((app: any) => {
+            if (app.department?.code) {
+              uniqueOpds.set(app.department.code, app.department.name || app.department.code);
+            }
+          });
+          setOpdList(Array.from(uniqueOpds, ([code, opdName]) => ({ code, name: opdName })));
+        }
+      })
+      .catch((err) => console.error("Gagal load daftar OPD:", err));
+  }, [isOpen, editingApp]);
 
   if (!isOpen) return null;
 
@@ -56,42 +102,61 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
     setIsLoading(true);
     setError("");
 
+    const parsedInterval = Number(intervalSeconds);
+    if (!Number.isInteger(parsedInterval) || parsedInterval < 30 || parsedInterval > 86400) {
+      setError("Interval pengecekan harus antara 30 hingga 86400 detik.");
+      setIsLoading(false);
+      return;
+    }
+
     try {
-      await apiFetch("/api/applications", {
-        method: "POST",
-        body: JSON.stringify({
-          name,
-          url,
-          status: "ONLINE",
-          departmentCode: departmentCode.toLowerCase().replace(/\s+/g, ""),
-          isActive: true,
-        }),
+      const payload: Record<string, any> = {
+        name: name.trim(),
+        url: url.trim(),
+        intervalSeconds: parsedInterval,
+        slaTargetPercent: Number(slaTargetPercent),
+        expectedKeyword: expectedKeyword.trim() || null,
+        followRedirects,
+        ...(isEditing
+          ? { status: isMaintenance ? "MAINTENANCE" : "ONLINE" }
+          : {
+              departmentCode: departmentCode.toLowerCase().replace(/\s+/g, ""),
+              isActive: true,
+              status: isMaintenance ? "MAINTENANCE" : "ONLINE",
+            }),
+      };
+
+      await apiFetch(isEditing ? `/api/applications/${editingApp!.id}` : "/api/applications", {
+        method: isEditing ? "PUT" : "POST",
+        body: JSON.stringify(payload),
       });
 
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message);
+      setError(err?.message || "Gagal menyimpan aplikasi.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Mencari label OPD yang sedang dipilih untuk ditampilkan di tombol
+  const matchedOpd = opdList.find((o) => o.code.toLowerCase() === departmentCode.toLowerCase());
   const selectedOpdLabel = isCustomOpd
     ? "+ Tambah OPD Lainnya (Custom)"
-    : departmentCode
-    ? opdList.find(o => o.code === departmentCode)?.code.toUpperCase() + " - " + opdList.find(o => o.code === departmentCode)?.name
-    : "-- Pilih Perangkat Daerah --";
+    : matchedOpd
+      ? `${matchedOpd.code.toUpperCase()} - ${matchedOpd.name}`
+      : departmentCode
+        ? departmentCode.toUpperCase()
+        : "-- Pilih Perangkat Daerah --";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-visible animate-in fade-in zoom-in duration-200">
-        
-        {/* Header Modal */}
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-y-auto max-h-[92vh]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
-          <h2 className="text-lg font-bold text-slate-800">Tambah Website Baru</h2>
-          <button 
+          <h2 className="text-base font-bold text-slate-800">
+            {isEditing ? "Edit Pengaturan Website" : "Tambah Website Baru"}
+          </h2>
+          <button
             type="button"
             onClick={onClose}
             className="p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-600 rounded-lg transition"
@@ -100,7 +165,6 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
           </button>
         </div>
 
-        {/* Form Isi */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
             <div className="p-3 bg-red-50 text-red-600 text-xs rounded-lg border border-red-200">
@@ -109,7 +173,7 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Nama Aplikasi / Layanan</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Aplikasi / Layanan</label>
             <div className="relative">
               <Server className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
               <input
@@ -118,13 +182,13 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Misal: Portal Diskominfo"
-                className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
+                className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:border-teal-500 outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">URL Website</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">URL Website</label>
             <div className="relative">
               <Globe className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
               <input
@@ -133,106 +197,171 @@ export function AddApplicationModal({ isOpen, onClose, onSuccess }: AddApplicati
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://diskominfo.jabarprov.go.id"
-                className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition"
+                className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:border-teal-500 outline-none"
               />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Perangkat Daerah (OPD)</label>
-            
-            {/* Custom Dropdown */}
-            <div className="relative">
-              <div 
-                className={`flex items-center w-full pl-9 pr-8 py-2 text-sm border rounded-xl cursor-pointer transition bg-white ${isDropdownOpen ? 'border-teal-500 ring-1 ring-teal-500' : 'border-slate-200 hover:border-teal-400'}`}
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-              >
-                <Building2 className="absolute left-3 w-4 h-4 text-slate-400" />
-                <span className={`block truncate ${!departmentCode && !isCustomOpd ? 'text-slate-500' : 'text-slate-800 font-medium'} ${isCustomOpd ? 'text-teal-600' : ''}`}>
-                  {selectedOpdLabel}
-                </span>
-                <ChevronDown className={`absolute right-3 w-4 h-4 text-slate-400 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
-              </div>
+          {!isEditing && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Perangkat Daerah (OPD)</label>
+              <div className="relative">
+                <div
+                  className="flex items-center w-full pl-9 pr-8 py-2 text-xs border border-slate-200 rounded-xl cursor-pointer bg-white hover:border-teal-400"
+                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                >
+                  <Building2 className="absolute left-3 w-4 h-4 text-slate-400" />
+                  <span className="block truncate text-slate-700 font-medium">{selectedOpdLabel}</span>
+                  <ChevronDown className="absolute right-3 w-4 h-4 text-slate-400" />
+                </div>
 
-              {/* Invisible overlay to detect click outside */}
-              {isDropdownOpen && (
-                <div className="fixed inset-0 z-40" onClick={() => setIsDropdownOpen(false)}></div>
-              )}
-
-              {/* Dropdown Menu (Fixed Scrollable) */}
-              {isDropdownOpen && (
-                <div className="absolute z-50 w-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto py-1 animate-in fade-in slide-in-from-top-1">
-                  {opdList.map((opd) => (
+                {isDropdownOpen && (
+                  <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-52 overflow-y-auto py-1">
+                    {opdList.map((opd) => (
+                      <button
+                        key={opd.code}
+                        type="button"
+                        className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-teal-50 truncate"
+                        onClick={() => {
+                          setDepartmentCode(opd.code);
+                          setIsCustomOpd(false);
+                          setIsDropdownOpen(false);
+                        }}
+                      >
+                        <span className="font-bold">{opd.code.toUpperCase()}</span> - {opd.name}
+                      </button>
+                    ))}
+                    <div className="h-px bg-slate-100 my-1" />
                     <button
-                      key={opd.code}
                       type="button"
-                      className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-teal-50 hover:text-teal-700 transition-colors truncate"
+                      className="w-full text-left px-3 py-2 text-xs font-semibold text-teal-600 hover:bg-teal-50"
                       onClick={() => {
-                        setDepartmentCode(opd.code);
-                        setIsCustomOpd(false);
+                        setDepartmentCode("");
+                        setIsCustomOpd(true);
                         setIsDropdownOpen(false);
                       }}
                     >
-                      <span className="font-bold">{opd.code.toUpperCase()}</span> - {opd.name}
+                      + Tambah OPD Lainnya (Custom)
                     </button>
-                  ))}
-                  
-                  {/* Option Custom */}
-                  <div className="h-px bg-slate-100 my-1"></div>
-                  <button
-                    type="button"
-                    className="w-full text-left px-4 py-2.5 text-sm font-semibold text-teal-600 hover:bg-teal-50 transition-colors"
-                    onClick={() => {
-                      setDepartmentCode("");
-                      setIsCustomOpd(true);
-                      setIsDropdownOpen(false);
-                    }}
-                  >
-                    + Tambah OPD Lainnya (Custom)
-                  </button>
-                </div>
-              )}
-            </div>
+                  </div>
+                )}
+              </div>
 
-            {/* Input Text muncul kalau pilih Custom */}
-            {isCustomOpd && (
-              <div className="mt-2 relative animate-in slide-in-from-top-2 duration-200">
+              {isCustomOpd && (
                 <input
                   type="text"
                   required
                   value={departmentCode}
                   onChange={(e) => setDepartmentCode(e.target.value)}
                   placeholder="Ketik kode OPD baru (contoh: disdik, bapenda)"
-                  className="w-full pl-3 pr-4 py-2 text-sm border border-teal-200 bg-teal-50/30 rounded-xl focus:border-teal-500 focus:ring-1 focus:ring-teal-500 outline-none transition uppercase"
+                  className="mt-2 w-full px-3 py-2 text-xs border border-teal-200 bg-teal-50/30 rounded-xl outline-none uppercase"
                 />
-              </div>
-            )}
-            
-            <p className="text-[10px] text-slate-400 mt-1.5">
-              *Aplikasi akan langsung muncul di dashboard ringkasan milik OPD yang dipilih.
+              )}
+            </div>
+          )}
+
+          {/* Interval Pengecekan per Website (Revisi Wajib 1c) */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+              <Timer className="w-3.5 h-3.5 text-teal-600" />
+              Interval Pengecekan (detik)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {INTERVAL_PRESETS.map((preset) => (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => setIntervalSeconds(preset.value)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                    intervalSeconds === preset.value
+                      ? "bg-teal-600 text-white border-teal-600"
+                      : "bg-white text-slate-600 border-slate-200 hover:border-teal-400"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="number"
+              min={30}
+              max={86400}
+              step={1}
+              required
+              value={intervalSeconds}
+              onChange={(e) => setIntervalSeconds(Number(e.target.value))}
+              className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 bg-white rounded-lg focus:border-teal-500 outline-none"
+            />
+            <p className="text-[10px] text-slate-500">
+              Rentang diizinkan: 30 detik s/d 86.400 detik (24 jam). Default: 300 detik.
             </p>
           </div>
 
-          {/* Footer Tombol */}
-          <div className="pt-4 flex gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Target SLA (%)</label>
+              <input
+                type="number"
+                min={90}
+                max={100}
+                step={0.1}
+                value={slaTargetPercent}
+                onChange={(e) => setSlaTargetPercent(Number(e.target.value))}
+                className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg focus:border-teal-500 outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Keyword Wajib (opsional)</label>
+              <input
+                type="text"
+                maxLength={100}
+                value={expectedKeyword}
+                onChange={(e) => setExpectedKeyword(e.target.value)}
+                placeholder="Misal: Jawa Barat"
+                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:border-teal-500 outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 text-xs text-slate-700">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={followRedirects}
+                onChange={(e) => setFollowRedirects(e.target.checked)}
+                className="rounded accent-teal-600"
+              />
+              Ikuti redirect internal (otomatis berhenti aman pada redirect SSO/login)
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isMaintenance}
+                onChange={(e) => setIsMaintenance(e.target.checked)}
+                className="rounded accent-purple-600"
+              />
+              Mode Pemeliharaan (tunda pengecekan &amp; kecualikan dari pelanggaran SLA)
+            </label>
+          </div>
+
+          <div className="pt-2 flex gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2.5 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+              className="flex-1 px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
             >
               Batal
             </button>
             <button
               type="submit"
-              disabled={isLoading || !departmentCode}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition disabled:opacity-70 disabled:cursor-not-allowed"
+              disabled={isLoading || (!isEditing && !departmentCode)}
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition disabled:opacity-70"
             >
-              {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              {isLoading ? "Menyimpan..." : "Simpan Aplikasi"}
+              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isLoading ? "Menyimpan..." : isEditing ? "Simpan Perubahan" : "Simpan Aplikasi"}
             </button>
           </div>
         </form>
-
       </div>
     </div>
   );

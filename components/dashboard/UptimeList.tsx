@@ -1,16 +1,17 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
-import { AddApplicationModal } from "@/components/dashboard/AddApplicationModal";
+import { AddApplicationModal, type EditableApplication } from "@/components/dashboard/AddApplicationModal";
 import {
   Plus,
-  ExternalLink,
   Globe,
   Search,
   ShieldAlert,
   ShieldCheck,
   Zap,
   Trash2,
+  SlidersHorizontal,
+  Timer,
   X as XIcon,
 } from "lucide-react";
 
@@ -26,10 +27,16 @@ interface UptimeService {
   opdCode: string;
   url: string;
   status: ServiceStatus;
-  uptime30Days: number;
-  currentLatencyMs: number;
-  sslStatus: "valid" | "expiring" | "expired";
-  sslExpiryDays: number;
+  intervalSeconds: number;
+  slaTargetPercent: number;
+  expectedKeyword?: string | null;
+  followRedirects?: boolean;
+  isWafProtected: boolean;
+  lastCheckReason?: string;
+  uptime30Days: number | null;
+  currentLatencyMs: number | null;
+  sslStatus: "valid" | "expiring" | "expired" | "unknown";
+  sslExpiryDays: number | null;
   history30d: Array<{ date: string; status: ServiceStatus; uptimePercent: number }>;
 }
 
@@ -57,34 +64,49 @@ function useLiveUptimeServices() {
           if (["OFFLINE", "CRITICAL", "DOWN"].includes(statusRaw)) statusStr = "offline";
           if (statusRaw === "MAINTENANCE") statusStr = "maintenance";
 
-          const uptime = app.uptimePercent != null ? Number(app.uptimePercent) : (app.uptimePercentage != null ? Number(app.uptimePercentage) : 100);
-          const currentLatency = app.latency != null ? app.latency : (app.avgResponseMs != null ? app.avgResponseMs : 0);
+          const uptime =
+            app.uptimePercent != null
+              ? Number(app.uptimePercent)
+              : app.uptimePercentage != null
+                ? Number(app.uptimePercentage)
+                : null;
+          const currentLatency =
+            app.lastLatencyMs != null
+              ? Number(app.lastLatencyMs)
+              : app.latency != null
+                ? Number(app.latency)
+                : app.avgResponseMs != null
+                  ? Number(app.avgResponseMs)
+                  : null;
 
-          const history30d = Array.from({ length: 30 }).map((_, i) => {
-            const date = new Date();
-            date.setDate(date.getDate() - (29 - i));
-            const isToday = i === 29;
-            const dayStatus = isToday ? statusStr : "online";
-            const dayUptime = isToday ? uptime : 100;
+          let sslExpiryDays: number | null = null;
+          let sslStatus: "valid" | "expiring" | "expired" | "unknown" = "unknown";
+          if (app.sslValidTo) {
+            sslExpiryDays = Math.ceil((new Date(app.sslValidTo).getTime() - Date.now()) / 86400000);
+            sslStatus = sslExpiryDays < 0 ? "expired" : sslExpiryDays <= 30 ? "expiring" : "valid";
+          }
 
-            return {
-              date: date.toLocaleDateString("id-ID", { day: "2-digit", month: "short" }),
-              status: dayStatus,
-              uptimePercent: dayUptime,
-            };
-          });
+          const history30d = Array.isArray(app.history30d) && app.history30d.length > 0
+            ? app.history30d
+            : [];
 
           return {
             id: String(app.id),
             name: app.name || "Unknown App",
             opdName: app.department?.name || "Pemprov Jabar",
             opdCode: app.department?.code || "JBR",
-            url: app.url || "https://jabarprov.go.id",
+            url: app.url || "",
             status: statusStr,
+            intervalSeconds: Number(app.intervalSeconds || 300),
+            slaTargetPercent: Number(app.slaTargetPercent ?? 99.5),
+            expectedKeyword: app.expectedKeyword ?? null,
+            followRedirects: app.followRedirects !== false,
+            isWafProtected: Boolean(app.isWafProtected),
+            lastCheckReason: app.lastCheckReason || "",
             uptime30Days: uptime,
             currentLatencyMs: currentLatency,
-            sslStatus: "valid" as const,
-            sslExpiryDays: 90,
+            sslStatus,
+            sslExpiryDays,
             history30d,
           };
         });
@@ -117,7 +139,7 @@ interface TopUptimeProps {
 export function TopUptimeWidget({ limit = 6, onViewAll }: TopUptimeProps) {
   const { services: liveServices } = useLiveUptimeServices();
   
-  const sorted = [...liveServices].sort((a, b) => b.uptime30Days - a.uptime30Days);
+  const sorted = [...liveServices].sort((a, b) => (b.uptime30Days ?? -1) - (a.uptime30Days ?? -1));
   const displayed = sorted.slice(0, limit);
   const maxUptime = 100;
 
@@ -142,7 +164,7 @@ export function TopUptimeWidget({ limit = 6, onViewAll }: TopUptimeProps) {
         ) : (
           displayed.map((srv) => {
             const st = statusConfig[srv.status];
-            const barWidth = Math.max(0, Math.min(100, (srv.uptime30Days / maxUptime) * 100));
+            const barWidth = srv.uptime30Days == null ? 0 : Math.max(0, Math.min(100, (srv.uptime30Days / maxUptime) * 100));
 
             return (
               <div key={srv.id} className="flex items-center gap-3 py-2.5 hover:bg-canvas/40 transition-colors rounded-lg px-2 -mx-2">
@@ -157,7 +179,7 @@ export function TopUptimeWidget({ limit = 6, onViewAll }: TopUptimeProps) {
                   />
                 </div>
                 <span className="w-14 shrink-0 text-right font-mono text-[11px] font-bold text-ink">
-                  {srv.uptime30Days.toFixed(2)}%
+                  {srv.uptime30Days == null ? "—" : `${srv.uptime30Days.toFixed(2)}%`}
                 </span>
               </div>
             );
@@ -176,6 +198,7 @@ export function UptimeList() {
   const [hoveredBar, setHoveredBar] = useState<{ serviceId: string; dayIndex: number; date: string; uptimePercent: number } | null>(null);
   
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingApp, setEditingApp] = useState<EditableApplication | null>(null);
 
   const handleDeleteApp = async (id: string, name: string) => {
     if (window.confirm(`Apakah kamu yakin ingin menghapus aplikasi "${name}"?`)) {
@@ -198,7 +221,7 @@ export function UptimeList() {
       }
       if (statusFilter !== "all" && srv.status !== statusFilter) return false;
       return true;
-    }).sort((a, b) => b.uptime30Days - a.uptime30Days);
+    }).sort((a, b) => (b.uptime30Days ?? -1) - (a.uptime30Days ?? -1));
   }, [liveServices, searchQuery, statusFilter]);
 
   return (
@@ -278,8 +301,17 @@ export function UptimeList() {
                       <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", st.dot)} />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-ink">{service.name}</p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                           <span className="rounded bg-canvas px-1.5 py-0.5 text-[10px] font-bold text-ink/60 border border-border uppercase">{service.opdCode}</span>
+                          <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 border border-slate-200">
+                            <Timer className="h-2.5 w-2.5" />
+                            {service.intervalSeconds}d
+                          </span>
+                          {service.isWafProtected && (
+                            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200" title={service.lastCheckReason}>
+                              WAF
+                            </span>
+                          )}
                           <a href={service.url} target="_blank" rel="noreferrer" className="flex items-center gap-0.5 font-mono text-[11px] text-brand hover:underline">
                             <Globe className="h-3 w-3" />
                             {service.url}
@@ -290,23 +322,53 @@ export function UptimeList() {
 
                     <div className="flex items-center gap-4 shrink-0">
                       <div className="text-right">
-                        <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">Ping</p>
+                        <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">Respons</p>
                         <p className="font-mono text-xs font-bold text-ink flex items-center gap-0.5">
                           <Zap className="h-3 w-3 text-amber-500" />
-                          {service.status === "offline" ? "Timeout" : `${service.currentLatencyMs}ms`}
+                          {service.status === "offline"
+                            ? "Non-Aktif"
+                            : service.currentLatencyMs != null
+                              ? `${service.currentLatencyMs}ms`
+                              : "—"}
                         </p>
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">SSL</p>
-                        <p className={cn("font-mono text-xs font-semibold flex items-center gap-0.5", service.sslStatus === "valid" ? "text-emerald-700" : "text-amber-600")}>
+                        <p className={cn("font-mono text-xs font-semibold flex items-center gap-0.5", service.sslStatus === "valid" ? "text-emerald-700" : service.sslStatus === "unknown" ? "text-ink/40" : "text-amber-600")}>
                           {service.sslStatus === "valid" ? <ShieldCheck className="h-3 w-3" /> : <ShieldAlert className="h-3 w-3" />}
-                          {service.sslExpiryDays}h
+                          {service.sslExpiryDays != null ? `${service.sslExpiryDays}h` : "—"}
                         </p>
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">SLA 30H</p>
-                        <p className="font-mono text-sm font-bold text-ink">{service.uptime30Days.toFixed(2)}%</p>
+                        <p className="font-mono text-sm font-bold text-ink">
+                          {service.uptime30Days != null ? `${service.uptime30Days.toFixed(2)}%` : "Belum Diukur"}
+                        </p>
                       </div>
+
+                      {canManageApps(service.opdCode) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingApp({
+                              id: service.id,
+                              name: service.name,
+                              url: service.url,
+                              opdCode: service.opdCode,
+                              intervalSeconds: service.intervalSeconds,
+                              slaTargetPercent: service.slaTargetPercent,
+                              expectedKeyword: service.expectedKeyword,
+                              followRedirects: service.followRedirects,
+                              status: service.status,
+                            });
+                            setIsAddModalOpen(true);
+                          }}
+                          className="p-2 text-slate-400 hover:text-brand hover:bg-brand/10 rounded-lg transition-colors"
+                          title="Edit Interval & Pengaturan Website"
+                        >
+                          <SlidersHorizontal className="w-4 h-4" />
+                        </button>
+                      )}
 
                       {canDeleteApps && (
                         <button
@@ -357,12 +419,16 @@ export function UptimeList() {
         </div>
       </div>
 
-      <AddApplicationModal 
-        isOpen={isAddModalOpen} 
-        onClose={() => setIsAddModalOpen(false)} 
+      <AddApplicationModal
+        isOpen={isAddModalOpen}
+        editingApp={editingApp}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingApp(null);
+        }}
         onSuccess={() => {
           refresh();
-        }} 
+        }}
       />
       
     </div>

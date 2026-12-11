@@ -6,17 +6,30 @@ const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
 const notifier = createWhatsAppNotifier({ prisma });
 
 const INTERVAL_MS = 6 * 60 * 60 * 1000; // Setiap 6 jam
-const CONCURRENCY = 15; // Ditingkatkan sedikit agar 330 data lebih cepat selesai
-const CHECK_TIMEOUT_MS = 10000; // Diperpanjang jadi 10 detik untuk server yang lambat
-const SSL_WARN_DAYS = Number.parseInt(process.env.WA_SSL_WARN_DAYS || "14", 10); // Batas hari peringatan SSL via WA
+const CONCURRENCY = 15;
+const CHECK_TIMEOUT_MS = 10_000;
+const SSL_WARN_DAYS = Number.parseInt(process.env.WA_SSL_WARN_DAYS || "14", 10);
+const ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 jam anti-spam cooldown
+
+// shortcut: in-memory SSL alert cooldown per process; move to DB column if multi-instance workers are introduced
+const lastSslAlertSentAt = new Map();
+let isRunning = false;
 
 function checkCertificate(hostname, port) {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
+
     const socket = tls.connect(
       {
         host: hostname,
         port,
-        servername: hostname, // Penting untuk SNI
+        servername: hostname,
         rejectUnauthorized: false,
         timeout: CHECK_TIMEOUT_MS,
       },
@@ -26,12 +39,18 @@ function checkCertificate(hostname, port) {
         socket.end();
 
         if (!cert || !cert.valid_to) {
-          resolve({ error: "Sertifikat tidak valid atau tidak ditemukan" });
+          finish({ error: "Sertifikat tidak valid atau tidak ditemukan" });
           return;
         }
 
-        resolve({
-          validTo: new Date(cert.valid_to),
+        const validTo = new Date(cert.valid_to);
+        if (Number.isNaN(validTo.getTime())) {
+          finish({ error: "Tanggal masa berlaku sertifikat tidak valid" });
+          return;
+        }
+
+        finish({
+          validTo,
           issuer: cert.issuer?.O || cert.issuer?.CN || "Tidak diketahui",
           protocol: protocol || null,
         });
@@ -40,65 +59,63 @@ function checkCertificate(hostname, port) {
 
     socket.on("timeout", () => {
       socket.destroy();
-      resolve({ error: "Timeout menghubungi server" });
+      finish({ error: "Timeout menghubungi server" });
     });
 
     socket.on("error", (err) => {
-      resolve({ error: err.message });
+      finish({ error: err.message });
     });
   });
 }
 
-// PERBAIKAN 1: Deteksi otomatis URL yang tidak pakai https:// dari Excel
 function parseTarget(rawUrl) {
   try {
     let finalUrl = rawUrl.trim();
     if (!finalUrl.startsWith("http://") && !finalUrl.startsWith("https://")) {
       finalUrl = "https://" + finalUrl;
     }
-
     const u = new URL(finalUrl);
-    // Tolak jika dipaksa http biasa tanpa enkripsi
-    if (u.protocol !== "https:") return null; 
-    
+    if (u.protocol !== "https:") return null;
     return { hostname: u.hostname, port: u.port ? Number(u.port) : 443 };
   } catch {
     return null;
   }
 }
 
-async function checkOne(app, sslAlerts = []) {
+function shouldSendSslAlert(appId, nowMs = Date.now()) {
+  const prev = lastSslAlertSentAt.get(appId);
+  if (prev && nowMs - prev < ALERT_COOLDOWN_MS) return false;
+  return true;
+}
+
+async function checkOne(app, sslAlerts = [], deps = {}) {
+  const db = deps.prisma || prisma;
+  const certChecker = deps.checkCertificate || checkCertificate;
+  const nowMs = deps.nowMs || Date.now();
+
   if (!app.url) return;
-  
   const target = parseTarget(app.url);
-  if (!target) {
-    console.warn(`  ⚠️  Skipped ${app.name}: Format URL tidak valid (${app.url})`);
-    return;
-  }
+  if (!target) return;
 
-  const result = await checkCertificate(target.hostname, target.port);
-
-  if (result.error) {
-    console.warn(`  ⚠️  Failed ${app.name} (${target.hostname}): ${result.error}`);
+  const result = await certChecker(target.hostname, target.port);
+  if (result.error || !(result.validTo instanceof Date) || Number.isNaN(result.validTo.getTime())) {
     return;
   }
 
   try {
-    await prisma.application.update({
+    await db.application.update({
       where: { id: app.id },
       data: {
         sslValidTo: result.validTo,
         sslIssuer: result.issuer,
         sslProtocol: result.protocol,
-        sslCheckedAt: new Date(),
+        sslCheckedAt: new Date(nowMs),
       },
     });
 
-    const daysLeft = Math.round((result.validTo.getTime() - Date.now()) / 86400000);
-    console.log(`  ✅ OK: ${app.name} -> ${result.issuer}, sisa ${daysLeft} hari`);
-
-    // Jika sisa hari SSL <= batas peringatan (default 14 hari), masukkan ke daftar alert WA
-    if (daysLeft <= SSL_WARN_DAYS) {
+    const daysLeft = Math.round((result.validTo.getTime() - nowMs) / 86400000);
+    if (daysLeft <= SSL_WARN_DAYS && shouldSendSslAlert(app.id, nowMs)) {
+      lastSslAlertSentAt.set(app.id, nowMs);
       sslAlerts.push({
         app: { id: app.id, name: app.name, url: app.url },
         daysLeft,
@@ -106,59 +123,63 @@ async function checkOne(app, sslAlerts = []) {
       });
     }
   } catch (dbErr) {
-    console.error(`  ❌ Gagal update DB untuk ${app.name}:`, dbErr.message);
+    console.error(`❌ [sslWorker] Gagal update DB untuk ${app.name}:`, dbErr.message);
   }
 }
 
 async function runInChunks(items, size, worker) {
   for (let i = 0; i < items.length; i += size) {
-    const chunk = items.slice(i, i + size);
-    await Promise.all(chunk.map(worker));
+    await Promise.all(items.slice(i, i + size).map(worker));
   }
 }
 
-async function runSslCheck() {
-  console.log("🔒 [sslWorker] Mulai cek sertifikat SSL seluruh aplikasi...");
+async function runSslCheck(deps = {}) {
+  if (isRunning) return { skipped: true };
+  isRunning = true;
+  const db = deps.prisma || prisma;
+  const activeNotifier = deps.notifier || notifier;
   const startedAt = Date.now();
-  try {
-    // Ambil semua aplikasi aktif yang memiliki URL
-    const apps = await prisma.application.findMany({ 
-      where: { 
-        isActive: true,
-        url: { not: "" }
-      } 
-    });
-    
-    const sslAlerts = [];
-    await runInChunks(apps, CONCURRENCY, (app) => checkOne(app, sslAlerts));
-    
-    const duration = ((Date.now() - startedAt) / 1000).toFixed(1);
-    console.log(`🎉 [sslWorker] Selesai — ${apps.length} URL diproses dalam ${duration} detik.`);
 
-    // Kirim peringatan SSL via WhatsApp ke Grup & Chat Pribadi bila ada yang mendekati expired
+  try {
+    const apps = await db.application.findMany({
+      where: { isActive: true, url: { not: "" } },
+    });
+
+    const sslAlerts = [];
+    await runInChunks(apps, CONCURRENCY, (app) => checkOne(app, sslAlerts, deps));
+
+    const duration = ((Date.now() - startedAt) / 1000).toFixed(1);
+    console.log(`🔒 [sslWorker] Selesai — ${apps.length} URL diproses dalam ${duration} detik.`);
+
     if (sslAlerts.length > 0) {
       sslAlerts.sort((a, b) => a.daysLeft - b.daysLeft);
-      await notifier
+      await activeNotifier
         .notifySslWarnings(sslAlerts)
         .catch((err) => console.error("❌ [sslWorker] Gagal kirim WA SSL alert:", err.message));
     }
+    return { skipped: false, alertsSent: sslAlerts.length };
   } catch (err) {
     console.error("❌ [sslWorker] Gagal:", err.message);
+    return { skipped: false, error: err.message };
+  } finally {
+    isRunning = false;
   }
 }
 
 function startSslWorker() {
-  console.log(`🕒 [sslWorker] Worker berjalan di background setiap ${INTERVAL_MS / 3600000} jam.`);
+  console.log(`🕒 [sslWorker] Worker berjalan setiap ${INTERVAL_MS / 3600000} jam (cooldown alert 24 jam).`);
   runSslCheck();
   setInterval(runSslCheck, INTERVAL_MS);
 }
 
-// PERBAIKAN 2: Blok ini memungkinkan script dijalankan secara manual dari terminal
 if (require.main === module) {
-  runSslCheck().then(() => {
-    console.log("Proses manual selesai. Mematikan script...");
-    process.exit(0);
-  });
+  runSslCheck().then(() => process.exit(0));
 }
 
-module.exports = { startSslWorker, runSslCheck };
+module.exports = {
+  startSslWorker,
+  runSslCheck,
+  checkOne,
+  shouldSendSslAlert,
+  _resetCooldowns: () => lastSslAlertSentAt.clear(),
+};
