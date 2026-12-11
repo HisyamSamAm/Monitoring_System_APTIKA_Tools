@@ -67,7 +67,7 @@ export function NotificationsView() {
           <Loader2 className="w-4 h-4 animate-spin text-brand" /> Memuat daftar notifikasi...
         </div>
       ) : notifications.length === 0 ? (
-        <EmptyState title="Tidak ada notifikasi" description="Kotak masuk Anda bersih dari pemberitahuan gangguan." icon={Bell} />
+        <EmptyState title="Tidak ada notifikasi" description="Kotak masuk Anda bersih dari pemberitahuan status Non-Aktif." icon={Bell} />
       ) : (
         <div className="bg-white rounded-xl border border-border shadow-sm flex flex-col overflow-hidden">
           

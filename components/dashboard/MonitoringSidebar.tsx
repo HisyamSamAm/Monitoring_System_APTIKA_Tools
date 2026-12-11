@@ -15,12 +15,14 @@ import {
   Users,
   Share2,
   History,
+  Settings,
   X
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarBadge, type SidebarBadgeVariant } from "@/components/ui/SidebarBadge";
 import { useAuth } from "@/lib/auth-context";
 import { useMonitoringData } from "@/lib/monitoring-store";
+import { normalizeServiceEventStatus } from "@/lib/status-utils";
 
 export type NavTabId =
   | "dashboard"
@@ -82,8 +84,8 @@ export function MonitoringSidebar({
     [applications]
   );
 
-  const activeIncidentCount = useMemo(
-    () => statusEvents.filter((inc: any) => inc.status !== "resolved" && inc.status !== "Selesai").length,
+  const inactiveServiceCount = useMemo(
+    () => statusEvents.filter((ev: any) => normalizeServiceEventStatus(ev.status) === "inactive").length,
     [statusEvents]
   );
 
@@ -101,9 +103,9 @@ export function MonitoringSidebar({
         },
         {
           id: "incidents",
-          name: "Manajemen Insiden",
+          name: "Status Aktif & Non-Aktif",
           icon: AlertTriangle,
-          badge: activeIncidentCount > 0 ? `${activeIncidentCount} Aktif` : undefined,
+          badge: inactiveServiceCount > 0 ? `${inactiveServiceCount} Non-Aktif` : undefined,
           badgeVariant: "red",
         },
         { 
@@ -126,7 +128,7 @@ export function MonitoringSidebar({
       title: "LAPORAN",
       items: [
         { id: "laporan_uptime", name: "Laporan Uptime", icon: FileText },
-        { id: "laporan_gangguan", name: "Laporan Gangguan", icon: AlertOctagon },
+        { id: "laporan_gangguan", name: "Laporan Non-Aktif", icon: AlertOctagon },
         { id: "ekspor", name: "Ekspor Laporan", icon: Download },
       ],
     },
@@ -145,6 +147,7 @@ export function MonitoringSidebar({
               { id: "user_role" as NavTabId, name: "User & Role", icon: Users },
               { id: "integrasi" as NavTabId, name: "Integrasi", icon: Share2 },
               { id: "audit_trail" as NavTabId, name: "Audit Trail", icon: History },
+              { id: "settings" as NavTabId, name: "Pengaturan", icon: Settings },
             ]
           : []),
       ],
@@ -155,7 +158,7 @@ export function MonitoringSidebar({
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -171,7 +174,7 @@ export function MonitoringSidebar({
         <div className="min-h-0 flex flex-col">
           <div className="p-4 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 bg-teal-600 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-xs flex-shrink-0">
+              <div className="w-8 h-8 bg-teal-600 rounded-lg flex items-center justify-center text-white font-bold text-xs shadow-sm flex-shrink-0">
                 SM
               </div>
               <div className="min-w-0">
@@ -215,7 +218,7 @@ export function MonitoringSidebar({
                       className={cn(
                         "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all duration-150 group",
                         isActive
-                          ? "bg-teal-600 text-white shadow-xs"
+                          ? "bg-teal-600 text-white shadow-sm"
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                       )}
                     >
@@ -247,7 +250,7 @@ export function MonitoringSidebar({
 
         <div className="p-3 border-t border-slate-200 bg-slate-50/60 flex-shrink-0">
           <div className="flex items-center gap-2.5 p-1.5">
-            <div className="w-7 h-7 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center text-[11px] shadow-xs flex-shrink-0">
+            <div className="w-7 h-7 rounded-full bg-teal-600 text-white font-bold flex items-center justify-center text-[11px] shadow-sm flex-shrink-0">
               {user?.initials || "US"}
             </div>
             <div className="flex-1 min-w-0">

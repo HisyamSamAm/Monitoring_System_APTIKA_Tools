@@ -68,8 +68,13 @@ export function StatusCard({ metric }: StatusCardProps) {
   const Icon = style.icon;
   const borderColor = statusBorderColors[metric.key];
 
+  const numericValue = Number(metric.value);
+  const formattedValue = Number.isFinite(numericValue)
+    ? numericValue.toLocaleString("id-ID")
+    : String(metric.value ?? "0");
+
   return (
-    <div className={cn("rounded-xl border bg-white p-4 shadow-2xs hover:shadow-sm transition-shadow", borderColor)}>
+    <div className={cn("rounded-xl border bg-white p-4 shadow-sm hover:shadow transition-shadow", borderColor)}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-[11px] font-bold uppercase tracking-wider text-ink/45">
           {metric.label}
@@ -80,11 +85,11 @@ export function StatusCard({ metric }: StatusCardProps) {
             style.iconBg
           )}
         >
-          <Icon className={cn("h-4.5 w-4.5", style.iconColor)} aria-hidden="true" />
+          <Icon className={cn("h-4 w-4", style.iconColor)} aria-hidden="true" />
         </span>
       </div>
       <p className={cn("mt-2 font-mono text-3xl font-bold tabular-nums", style.valueColor)}>
-        {metric.value.toLocaleString("id-ID")}
+        {formattedValue}
       </p>
       <p className={cn("mt-1 text-xs font-medium", style.labelColor)}>
         {metric.subLabel}

@@ -30,9 +30,9 @@ import { useAuth } from "@/lib/auth-context";
 
 function LiveAlertBadge({ onlineCount, totalCount }: { onlineCount: number; totalCount: number }) {
   return (
-    <div className="flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs">
+    <div className="flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-sm">
       <span className="h-2 w-2 rounded-full bg-status-online motion-safe:animate-ping" />
-      {onlineCount} / {totalCount} Layanan Normal
+      {onlineCount} / {totalCount} Layanan Aktif
     </div>
   );
 }
@@ -92,11 +92,11 @@ function DashboardContent() {
     const offlinePct = total > 0 ? ((offline / total) * 100).toFixed(2) : "0";
 
     return [
-      { key: "total", label: "Total Aplikasi", value: String(total), subLabel: "Semua aplikasi terdaftar di Jabar", subtext: "Semua aplikasi terdaftar di Jabar", variant: "neutral" },
-      { key: "online", label: "Online / Normal", value: String(online), subLabel: `${onlinePct}% beroperasi normal`, subtext: `${onlinePct}% beroperasi normal`, variant: "online" },
-      { key: "warning", label: "Warning / Degraded", value: String(warning), subLabel: "Perlu penanganan teknis", subtext: "Perlu penanganan teknis", variant: "warning" },
-      { key: "offline", label: "Offline / Kritis", value: String(offline), subLabel: `${offlinePct}% layanan terhenti`, subtext: `${offlinePct}% layanan terhenti`, variant: "offline" },
-      { key: "maintenance", label: "Maintenance", value: String(maintenance), subLabel: maintenance > 0 ? `${maintenance} layanan dalam pemeliharaan` : "Tidak ada jadwal pemeliharaan", subtext: "Tidak ada jadwal pemeliharaan", variant: "maintenance" },
+      { key: "total", label: "Total Aplikasi", value: String(total), subLabel: "Semua layanan terdaftar di Jabar", subtext: "Semua layanan terdaftar di Jabar", variant: "neutral" },
+      { key: "online", label: "Aktif (Online)", value: String(online), subLabel: `${onlinePct}% beroperasi aktif`, subtext: `${onlinePct}% beroperasi aktif`, variant: "online" },
+      { key: "warning", label: "Peringatan (Warning)", value: String(warning), subLabel: "Respons lambat / perlu perhatian", subtext: "Respons lambat / perlu perhatian", variant: "warning" },
+      { key: "offline", label: "Non-Aktif (Offline)", value: String(offline), subLabel: `${offlinePct}% layanan non-aktif`, subtext: `${offlinePct}% layanan non-aktif`, variant: "offline" },
+      { key: "maintenance", label: "Pemeliharaan", value: String(maintenance), subLabel: maintenance > 0 ? `${maintenance} layanan dalam pemeliharaan` : "Tidak ada layanan pemeliharaan", subtext: maintenance > 0 ? `${maintenance} layanan dalam pemeliharaan` : "Tidak ada layanan pemeliharaan", variant: "maintenance" },
     ];
   }, [applicationsData]);
 
@@ -146,10 +146,14 @@ function DashboardContent() {
                 </div>
               </div>
 
-              {/* PERBAIKAN 3: Pembungkus Daftar Insiden & Uptime - Pastikan sejajar 2:1 */}
+              {/* Pembungkus Daftar Status Non-Aktif & Uptime - Sejajar 2:1 */}
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2">
-                  <DashboardIncidentList limit={5} applications={applicationsData} />
+                  <DashboardIncidentList
+                    limit={5}
+                    applications={applicationsData}
+                    onViewAll={() => setActiveTab("incidents")}
+                  />
                 </div>
                 <div className="lg:col-span-1">
                   <TopUptimeWidget limit={6} onViewAll={() => setActiveTab("uptime")} />
@@ -172,7 +176,7 @@ function DashboardContent() {
 
           {activeTab === "incidents" && (
             <div className="space-y-4">
-              <PageHeader title="Manajemen Insiden & Gangguan" subtitle="Lacak, investigasi, dan selesaikan tiket gangguan layanan per Perangkat Daerah" tag="Tiket Insiden" />
+              <PageHeader title="Status Aktif & Non-Aktif Layanan" subtitle="Pantau, kelola, dan perbarui status layanan Aktif dan Non-Aktif per Perangkat Daerah" tag="Status Layanan" />
               <IncidentManagementView />
             </div>
           )}
@@ -200,28 +204,28 @@ function DashboardContent() {
 
           {activeTab === "laporan_uptime" && (
             <div className="space-y-4">
-              <PageHeader title="Laporan Uptime Layanan" subtitle="Rekap uptime, downtime kumulatif, dan kepatuhan SLA per aplikasi dan Perangkat Daerah" tag="Laporan Uptime" />
+              <PageHeader title="Laporan Uptime Layanan" subtitle="Rekap uptime real-time, rincian target SLA, selisih ketercapaian, dan kepatuhan layanan per Perangkat Daerah" tag="Laporan Uptime & SLA" />
               <UptimeReportView />
             </div>
           )}
 
           {activeTab === "laporan_gangguan" && (
             <div className="space-y-4">
-              <PageHeader title="Laporan Gangguan & Disruption" subtitle="Rekap historis insiden, analisis akar masalah, dan tren gangguan per periode" tag="Laporan Gangguan" />
+              <PageHeader title="Laporan Status Non-Aktif" subtitle="Rekap historis status Non-Aktif, analisis penyebab, dan tingkat pemulihan layanan per periode" tag="Laporan Non-Aktif" />
               <DisruptionReportView />
             </div>
           )}
 
           {activeTab === "ekspor" && (
             <div className="space-y-4">
-              <PageHeader title="Ekspor & Unduh Laporan" subtitle="Generate dan unduh laporan uptime, gangguan, atau SSL dalam format PDF, Excel, atau CSV" tag="Ekspor Data" />
+              <PageHeader title="Ekspor & Unduh Laporan" subtitle="Generate dan unduh laporan uptime SLA, status Non-Aktif, atau SSL dalam format PDF, Excel, atau CSV" tag="Ekspor Data" />
               <ExportReportView />
             </div>
           )}
 
           {activeTab === "notifikasi" && (
             <div className="space-y-4">
-              <PageHeader title="Pusat Notifikasi" subtitle="Kelola notifikasi insiden, pengaturan kanal pengiriman, dan daftar penerima per OPD" tag="Notifikasi" />
+              <PageHeader title="Pusat Notifikasi" subtitle="Kelola notifikasi status Aktif & Non-Aktif serta peringatan sistem per OPD" tag="Notifikasi" />
               <NotificationsView />
             </div>
           )}
@@ -235,7 +239,7 @@ function DashboardContent() {
 
           {activeTab === "integrasi" && (
             <div className="space-y-4">
-              <PageHeader title="Konfigurasi Integrasi Sistem" subtitle="Kelola koneksi ke Katalog Aplikasi, Telegram Bot, SMTP Email, dan webhook eksternal" tag="Integrasi" />
+              <PageHeader title="Konfigurasi Integrasi Sistem" subtitle="Kelola koneksi WhatsApp Bot, uji SMTP Email, dan uji Webhook eksternal" tag="Integrasi" />
               <IntegrationsView />
             </div>
           )}
@@ -249,7 +253,7 @@ function DashboardContent() {
 
           {activeTab === "settings" && (
             <div className="space-y-4">
-              <PageHeader title="Pengaturan Sistem & Akun" subtitle="Konfigurasi robot monitoring, webhook notifikasi, dan manajemen akses pengguna" tag="Pengaturan" />
+              <PageHeader title="Pengaturan Sistem & Retensi" subtitle="Konfigurasi auto-cleanup screenshot (14/30 hari), interval pengecekan default, dan target SLA" tag="Pengaturan" />
               <SettingsView />
             </div>
           )}

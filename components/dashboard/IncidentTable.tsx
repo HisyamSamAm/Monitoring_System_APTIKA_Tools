@@ -1,22 +1,25 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { AlertOctagon, AlertTriangle, CheckCircle2, Eye, Info } from "lucide-react";
+import { Eye } from "lucide-react";
 
 import { apiFetch } from "@/lib/api-client";
-import { useAuth } from "@/lib/auth-context";
 import { useMonitoringData } from "@/lib/monitoring-store";
 import {
   type IncidentItem,
   type IncidentSeverity,
   type IncidentStatus,
 } from "@/lib/dashboard-data";
+import {
+  normalizeServiceEventStatus,
+  SERVICE_EVENT_STATUS_META,
+  type CanonicalServiceEventStatus,
+} from "@/lib/status-utils";
 import { getScreenshotArchiveUrl, type ScreenshotArchiveApplication } from "@/lib/screenshot-archive";
 import { cn } from "@/lib/utils";
 import { IncidentDetailModal } from "./IncidentDetailModal";
 
-// App icon placeholder — dengan fallback super aman
-function AppIcon({ name, opdName }: { name: string; opdName: string }) {
+function AppIcon({ name }: { name: string }) {
   const safeName = name || "NA";
   const colors = ["bg-blue-500", "bg-red-500", "bg-emerald-500", "bg-purple-500", "bg-amber-500", "bg-indigo-500"];
   const color = colors[safeName.charCodeAt(0) % colors.length] || colors[0];
@@ -27,30 +30,27 @@ function AppIcon({ name, opdName }: { name: string; opdName: string }) {
   );
 }
 
-const severityBadges: Record<IncidentSeverity, { label: string; class: string }> = {
-  critical: { label: "Offline", class: "bg-red-100 text-red-700 border-red-200" },
-  major:    { label: "Warning", class: "bg-amber-100 text-amber-700 border-amber-200" },
-  minor:    { label: "Minor",   class: "bg-blue-100 text-blue-700 border-blue-200" },
-  info:     { label: "Online",  class: "bg-emerald-100 text-emerald-700 border-emerald-200" },
-};
-
-type LiveIncident = IncidentItem & {
+type LiveStatusEvent = IncidentItem & {
   applicationId?: string;
   screenshotArchiveUrl?: string;
+  canonicalStatus: CanonicalServiceEventStatus;
 };
 
-type CatalogApplication = ScreenshotArchiveApplication & { id: string | number };
+type CatalogApplication = ScreenshotArchiveApplication & {
+  id: string | number;
+  latestScreenshotUrl?: string | null;
+};
 
-function useLiveIncidents() {
+function useLiveStatusEvents() {
   const { statusEvents, refreshAll } = useMonitoringData();
 
-  const incidents = useMemo<LiveIncident[]>(() => {
-    return statusEvents.map((inc: any) => {
-      const safeAppName = inc.application?.name || inc.appName || inc.name || `Aplikasi ID #${inc.applicationId || inc.id}`;
-      const safeOpdName = inc.application?.department?.name || inc.opdName || "Pemerintah Provinsi Jawa Barat";
-      const safeOpdCode = inc.application?.department?.code || inc.opdCode || "JBR";
+  const events = useMemo<LiveStatusEvent[]>(() => {
+    return statusEvents.map((ev: any) => {
+      const safeAppName = ev.application?.name || ev.appName || ev.name || `Aplikasi ID #${ev.applicationId || ev.id}`;
+      const safeOpdName = ev.application?.department?.name || ev.opdName || "Pemerintah Provinsi Jawa Barat";
+      const safeOpdCode = ev.application?.department?.code || ev.opdCode || "JBR";
 
-      const rawDate = inc.createdAt || inc.startedAt || new Date().toISOString();
+      const rawDate = ev.createdAt || ev.startedAt || new Date().toISOString();
       const formattedDate =
         new Date(rawDate).toLocaleString("id-ID", {
           day: "2-digit",
@@ -60,58 +60,67 @@ function useLiveIncidents() {
           minute: "2-digit",
         }) + " WIB";
 
-      let sev = inc.severity ? inc.severity.toLowerCase() : "critical";
+      let sev = ev.severity ? String(ev.severity).toLowerCase() : "critical";
       if (!["critical", "major", "minor", "info"].includes(sev)) {
         sev = "critical";
       }
 
-      const applicationId = inc.applicationId ?? inc.application?.id ?? inc.appId;
+      const canonicalStatus = normalizeServiceEventStatus(ev.status);
+      const mappedStatus: IncidentStatus = canonicalStatus === "active" ? "resolved" : "open";
+
+      const applicationId = ev.applicationId ?? ev.application?.id ?? ev.appId;
       return {
-        id: String(inc.id),
-        ticketNumber: inc.ticketNumber || `INC-2026-${String(inc.id).padStart(4, "0")}`,
-        title: inc.title || safeAppName,
+        id: String(ev.id),
+        ticketNumber: ev.ticketNumber || `EVT-2026-${String(ev.id).padStart(4, "0")}`,
+        title: ev.title || safeAppName,
         appName: safeAppName,
         opdName: safeOpdName,
         opdCode: safeOpdCode,
         severity: sev as IncidentSeverity,
-        status: inc.status === "resolved" || inc.status === "Selesai" ? "resolved" : "open",
+        status: mappedStatus,
+        canonicalStatus,
         startedAt: formattedDate,
-        duration: inc.status === "resolved" || inc.status === "Selesai" ? "Selesai" : "Sedang Berlangsung",
-        description: inc.cause || inc.description || `Laporan gangguan terdeteksi pada sistem ${safeAppName}.`,
-        assignedTo: inc.assignedTo || "-",
-        impact: inc.impact || "Berpotensi mengganggu pelayanan publik.",
+        duration:
+          ev.duration ||
+          (canonicalStatus === "active" ? "Pulih" : canonicalStatus === "maintenance" ? "Pemeliharaan" : "Berlangsung"),
+        description: ev.cause || ev.description || `Perubahan status Non-Aktif terdeteksi pada ${safeAppName}.`,
+        assignedTo: ev.assignedTo || "-",
+        impact: ev.impact || "Berpotensi mengganggu pelayanan publik.",
         timeline:
-          inc.timeline && inc.timeline.length > 0
-            ? inc.timeline
+          Array.isArray(ev.timeline) && ev.timeline.length > 0
+            ? ev.timeline
             : [{ time: formattedDate, note: "Status Non-Aktif dicatat oleh sistem monitoring." }],
         applicationId: applicationId == null ? undefined : String(applicationId),
-        screenshotArchiveUrl: inc.screenshotUrl || getScreenshotArchiveUrl(inc.application),
+        screenshotArchiveUrl: ev.screenshotUrl || getScreenshotArchiveUrl(ev.application),
       };
     });
   }, [statusEvents]);
 
   return {
-    incidents,
+    events,
     refresh: () => {
       refreshAll();
     },
   };
 }
 
-// ---- Compact version for Dashboard overview ----
 interface DashboardIncidentProps {
   limit?: number;
   applications: CatalogApplication[];
+  onViewAll?: () => void;
 }
 
-export function DashboardIncidentList({ limit = 5, applications }: DashboardIncidentProps) {
-  const { incidents, refresh } = useLiveIncidents();
-  const [selectedIncident, setSelectedIncident] = useState<LiveIncident | null>(null);
+export function DashboardIncidentList({ limit = 5, applications, onViewAll }: DashboardIncidentProps) {
+  const { events, refresh } = useLiveStatusEvents();
+  const [selectedEvent, setSelectedEvent] = useState<LiveStatusEvent | null>(null);
   const [isModalOpen, setModalOpen] = useState(false);
 
-  const displayed = incidents.slice(0, limit);
-  const selectedApplication = applications.find((app) => String(app.id) === selectedIncident?.applicationId);
-  const screenshotArchiveUrl = getScreenshotArchiveUrl(selectedApplication) ?? selectedIncident?.screenshotArchiveUrl;
+  const displayed = events.slice(0, limit);
+  const selectedApplication = applications.find((app) => String(app.id) === selectedEvent?.applicationId);
+  const screenshotArchiveUrl =
+    selectedEvent?.screenshotArchiveUrl ||
+    selectedApplication?.latestScreenshotUrl ||
+    getScreenshotArchiveUrl(selectedApplication);
 
   const handleUpdateStatus = async (id: string, newStatus: IncidentStatus, note?: string) => {
     try {
@@ -127,10 +136,10 @@ export function DashboardIncidentList({ limit = 5, applications }: DashboardInci
   };
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-border bg-white shadow-2xs">
+    <div className="flex h-full flex-col rounded-xl border border-border bg-white shadow-sm">
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <div>
-          <h2 className="text-sm font-semibold text-ink">Aplikasi dengan Gangguan Terbaru</h2>
+          <h2 className="text-sm font-semibold text-ink">Status Layanan Non-Aktif Terbaru</h2>
         </div>
       </div>
 
@@ -150,42 +159,45 @@ export function DashboardIncidentList({ limit = 5, applications }: DashboardInci
             {displayed.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-8 text-center text-ink/50 font-medium">
-                  Semua sistem beroperasi normal. Tidak ada gangguan yang terdeteksi.
+                  Semua layanan beroperasi Aktif. Tidak ada status Non-Aktif yang tercatat.
                 </td>
               </tr>
             ) : (
-              displayed.map((inc) => {
-                const sev = severityBadges[inc.severity] || severityBadges.critical;
+              displayed.map((ev) => {
+                const statusBadge = SERVICE_EVENT_STATUS_META[ev.canonicalStatus];
                 return (
-                  <tr key={inc.id} className="transition-colors hover:bg-canvas/40 group">
+                  <tr key={ev.id} className="transition-colors hover:bg-canvas/40 group">
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2.5">
-                        <AppIcon name={inc.appName} opdName={inc.opdName} />
-                        <span className="font-medium text-ink line-clamp-1 max-w-[160px]">{inc.appName}</span>
+                        <AppIcon name={ev.appName} />
+                        <span className="font-medium text-ink line-clamp-1 max-w-[160px]">{ev.appName}</span>
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-ink/65 max-w-[120px]">
-                      <span className="line-clamp-1">{inc.opdName.replace(/Dinas |Badan /, "")}</span>
+                      <span className="line-clamp-1">{ev.opdName.replace(/Dinas |Badan /, "")}</span>
                     </td>
                     <td className="px-3 py-2.5">
-                      <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold", sev.class)}>
-                        {sev.label}
+                      <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold", statusBadge.badgeClass)}>
+                        {statusBadge.label}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 font-mono text-[11px] text-ink/60 whitespace-nowrap">
-                      {inc.startedAt.split(",")[1]?.trim() || inc.startedAt}
+                      {ev.startedAt.split(",")[1]?.trim() || ev.startedAt}
                     </td>
                     <td className="px-3 py-2.5 text-[11px] text-ink/60 whitespace-nowrap">
-                      {inc.duration.replace(" (Selesai)", "")}
+                      {ev.duration.replace(" (Selesai)", "")}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => { setSelectedIncident(inc); setModalOpen(true); }}
+                        onClick={() => {
+                          setSelectedEvent(ev);
+                          setModalOpen(true);
+                        }}
                         className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] font-medium text-ink/70 hover:bg-canvas hover:text-ink"
                       >
                         <Eye className="h-3 w-3" />
-                        Details
+                        Detail
                       </button>
                     </td>
                   </tr>
@@ -197,164 +209,18 @@ export function DashboardIncidentList({ limit = 5, applications }: DashboardInci
       </div>
 
       <div className="border-t border-border px-4 py-2.5">
-        <button type="button" className="text-xs font-semibold text-brand hover:underline">
-          Lihat Semua Gangguan →
+        <button
+          type="button"
+          onClick={onViewAll}
+          className="text-xs font-semibold text-brand hover:underline"
+        >
+          Lihat Semua Status Aktif & Non-Aktif →
         </button>
       </div>
 
       <IncidentDetailModal
-        incident={selectedIncident}
+        incident={selectedEvent}
         screenshotArchiveUrl={screenshotArchiveUrl}
-        isOpen={isModalOpen}
-        onClose={() => setModalOpen(false)}
-        onUpdateStatus={handleUpdateStatus}
-      />
-    </div>
-  );
-}
-
-// ---- Full IncidentTable with all filters (for incidents page) ----
-interface IncidentTableProps {
-  limit?: number;
-  showTitleHeader?: boolean;
-}
-
-export function IncidentTable({ limit, showTitleHeader = true }: IncidentTableProps) {
-  const { canManageIncidents } = useAuth();
-  const { incidents, refresh } = useLiveIncidents();
-  const [selectedIncident, setSelectedIncident] = useState<LiveIncident | null>(null);
-  const [isModalOpen, setModalOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-
-  const filtered = incidents.filter((inc) => {
-    if (statusFilter === "active") return inc.status !== "resolved";
-    if (statusFilter === "resolved") return inc.status === "resolved";
-    return true;
-  });
-
-  const displayed = limit ? filtered.slice(0, limit) : filtered;
-
-  const handleUpdateStatus = async (id: string, newStatus: IncidentStatus, note?: string) => {
-    try {
-      await apiFetch(`/api/incidents/${id}/status`, {
-        method: "PUT",
-        body: JSON.stringify({ status: newStatus, note }),
-      });
-      refresh();
-    } catch (error: any) {
-      alert(error.message || "Terjadi kesalahan sistem.");
-    }
-  };
-
-  return (
-    <div className="rounded-xl border border-border bg-white shadow-2xs">
-      {showTitleHeader && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
-          <div>
-            <h2 className="text-base font-semibold text-ink">Manajemen Insiden & Gangguan</h2>
-            <p className="text-xs text-ink/45">Lacak dan selesaikan tiket gangguan layanan per Perangkat Daerah</p>
-          </div>
-          <div className="flex rounded-lg border border-border overflow-hidden">
-            {[{ k: "all", l: "Semua" }, { k: "active", l: "Aktif" }, { k: "resolved", l: "Selesai" }].map((tab, idx) => (
-              <button
-                key={tab.k}
-                type="button"
-                onClick={() => setStatusFilter(tab.k)}
-                className={cn(
-                  "px-3 py-1.5 text-xs font-medium transition-colors",
-                  idx > 0 && "border-l border-border",
-                  statusFilter === tab.k ? "bg-brand text-white" : "bg-white text-ink/60 hover:bg-canvas"
-                )}
-              >
-                {tab.l}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-border bg-canvas/60">
-              <th className="px-5 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50">Aplikasi</th>
-              <th className="px-3 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50">Perangkat Daerah</th>
-              <th className="px-3 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50">Status</th>
-              <th className="px-3 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50">Waktu</th>
-              <th className="px-3 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50">Durasi</th>
-              <th className="px-3 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border/60">
-            {displayed.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-ink/50 font-medium">
-                  Belum ada laporan insiden pada rentang waktu ini.
-                </td>
-              </tr>
-            ) : (
-              displayed.map((inc) => {
-                const sev = severityBadges[inc.severity] || severityBadges.critical;
-                const canEdit = canManageIncidents(inc.opdCode);
-                return (
-                  <tr key={inc.id} className="hover:bg-canvas/40 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <AppIcon name={inc.appName} opdName={inc.opdName} />
-                        <div>
-                          <p className="font-medium text-ink line-clamp-1">{inc.appName}</p>
-                          <p className="text-[11px] text-ink/45 font-mono">{inc.ticketNumber}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-3 text-ink/70">{inc.opdName.replace(/Dinas |Badan /, "")}</td>
-                    <td className="px-3 py-3">
-                      <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold", sev.class)}>
-                        {sev.label}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 font-mono text-[11px] text-ink/60 whitespace-nowrap">
-                      {inc.startedAt}
-                    </td>
-                    <td className="px-3 py-3 text-[11px] text-ink/60 whitespace-nowrap">{inc.duration}</td>
-                    <td className="px-3 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => { setSelectedIncident(inc); setModalOpen(true); }}
-                          className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-ink/70 hover:bg-canvas"
-                        >
-                          <Eye className="h-3 w-3" />
-                          Detail
-                        </button>
-                        {canEdit && inc.status !== "resolved" && (
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateStatus(inc.id, "resolved")}
-                            className="inline-flex items-center gap-1 rounded-md bg-emerald-100 border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-200"
-                          >
-                            <CheckCircle2 className="h-3 w-3" />
-                            Selesai
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-ink/45">
-        <span>Menampilkan {displayed.length} dari {incidents.length} insiden aktif</span>
-        <span>Sistem Pelaporan Terpadu — Diskominfo Jawa Barat</span>
-      </div>
-
-      <IncidentDetailModal
-        incident={selectedIncident}
-        screenshotArchiveUrl={selectedIncident?.screenshotArchiveUrl}
         isOpen={isModalOpen}
         onClose={() => setModalOpen(false)}
         onUpdateStatus={handleUpdateStatus}
