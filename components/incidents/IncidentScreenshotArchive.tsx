@@ -2,9 +2,19 @@
 
 import { useState } from "react";
 import { Image as ImageIcon } from "lucide-react";
+import { getApiBaseUrl } from "@/lib/api-client";
+
+function resolveScreenshotSrc(src?: string): string | undefined {
+  if (!src) return undefined;
+  if (src.startsWith("/api/")) {
+    return `${getApiBaseUrl()}${src}`;
+  }
+  return src;
+}
 
 export function IncidentScreenshotArchive({ src }: { src?: string }) {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveScreenshotSrc(src);
 
   return (
     <section>
@@ -13,11 +23,11 @@ export function IncidentScreenshotArchive({ src }: { src?: string }) {
         Arsip tangkapan layar aplikasi
       </h4>
       <div className="overflow-hidden rounded-xl border border-border bg-canvas">
-        {src && !failed ? (
+        {resolvedSrc && !failed ? (
           <div className="flex justify-center p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={src}
+              src={resolvedSrc}
               alt="Arsip tangkapan layar aplikasi"
               className="max-h-64 max-w-full rounded-md border border-border bg-white object-contain"
               onError={() => setFailed(true)}

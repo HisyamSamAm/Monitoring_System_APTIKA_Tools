@@ -1,0 +1,75 @@
+# Local Free-Tier-Friendly Compose Stack (PostgreSQL 18 + Backend + Optional WA Bot — ZERO Redis)
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-monitoring-system}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-monitoring-system}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        INSTALL_PLAYWRIGHT: ${INSTALL_PLAYWRIGHT:-false}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-monitoring-system}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in root .env before running docker compose}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      SCREENSHOTS_ENABLED: ${SCREENSHOTS_ENABLED:-false}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      SCREENSHOTS_DIR: /data/screenshots
+      SCREENSHOT_RETENTION_DAYS: ${SCREENSHOT_RETENTION_DAYS:-14}
+      LOG_RETENTION_HOURS: ${LOG_RETENTION_HOURS:-72}
+      WA_BOT_URL: http://wa-bot:3005
+      WA_BOT_API_KEY: ${WA_BOT_API_KEY:-}
+      WA_ALERT_TARGETS: ${WA_ALERT_TARGETS:-}
+    ports:
+      - "${BACKEND_PORT:-3001}:3001"
+    volumes:
+      - screenshots_data:/data/screenshots
+
+  wa-bot:
+    profiles: ["wa-bot"]
+    build:
+      context: ./wa-bot-riset
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3005
+      AUTH_DIR: /data/auth_info
+      BACKEND_URL: http://backend:3001
+      API_KEY: ${WA_BOT_API_KEY:-}
+      BACKEND_API_KEY: ${WA_BOT_API_KEY:-}
+      ADMIN_NUMBERS: ${WA_ADMIN_NUMBERS:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    ports:
+      - "${WA_BOT_PORT:-3005}:3005"
+    volumes:
+      - wa_auth:/data/auth_info
+
+volumes:
+  pgdata:
+  screenshots_data:
+  wa_auth:

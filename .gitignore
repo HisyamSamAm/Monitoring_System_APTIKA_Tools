@@ -6,5 +6,5 @@ build/
 .env.*
 !.env.example
 storage/screenshots/
-public/screenshots/*.tmp
+public/screenshots/
 tsconfig.tsbuildinfo
