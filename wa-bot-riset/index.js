@@ -56,7 +56,10 @@ whatsapp.start().catch((err) => {
 });
 
 process.on('unhandledRejection', (err) => logger.error('unhandledRejection:', err));
-process.on('uncaughtException', (err) => logger.error('uncaughtException:', err));
+process.on('uncaughtException', (err) => {
+  logger.error('uncaughtException:', err);
+  process.exit(1);
+});
 
 async function shutdown(signal) {
   logger.info(`${signal} diterima, mematikan bot...`);

@@ -24,6 +24,7 @@ export function loadConfig(env = process.env) {
     pairingNumber: normalizeNumber(env.WA_PAIRING_NUMBER),
     adminNumbers,
     apiKey: env.API_KEY?.trim() || null,
+    backendApiKey: env.BACKEND_API_KEY?.trim() || env.API_KEY?.trim() || null,
     corsOrigins: toList(env.CORS_ORIGIN).length
       ? toList(env.CORS_ORIGIN)
       : ['http://localhost:3000', 'http://127.0.0.1:3000'],

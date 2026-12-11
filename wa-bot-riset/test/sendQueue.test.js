@@ -109,3 +109,32 @@ test('antrean penuh -> QUEUE_FULL', async () => {
   release();
   await Promise.all([first, a, b]);
 });
+
+test('sendTimeoutMs melindungi antrean dari deadlock ketika socket hang, job berikutnya tetap berjalan', async () => {
+  let callCount = 0;
+  const delivered = [];
+  const queue = new SendQueue({
+    sender: async (_jid, text) => {
+      callCount += 1;
+      if (text === 'hang') {
+        return new Promise(() => {}); // never resolves
+      }
+      delivered.push(text);
+      return { id: `ok-${callCount}` };
+    },
+    waitUntilReady: async () => true,
+    minDelayMs: 0,
+    jitterMs: 0,
+    maxAttempts: 1,
+    sendTimeoutMs: 40,
+  });
+
+  await assert.rejects(
+    queue.enqueue({ jid: '6281234567890@s.whatsapp.net', text: 'hang' }),
+    (err) => err instanceof QueueError && err.code === 'SEND_FAILED' && /timeout/i.test(err.message)
+  );
+
+  const next = await queue.enqueue({ jid: '6281234567890@s.whatsapp.net', text: 'setelah-hang' });
+  assert.equal(next.messageId, 'ok-2');
+  assert.deepEqual(delivered, ['setelah-hang']);
+});

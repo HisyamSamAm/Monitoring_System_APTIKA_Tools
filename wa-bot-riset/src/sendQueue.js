@@ -19,6 +19,7 @@ export class SendQueue {
     jitterMs = 600,
     maxQueue = 1000,
     connectWaitMs = 60000,
+    sendTimeoutMs = 30000,
     maxAttempts = 3,
     retryBaseMs = 1000,
     now = Date.now,
@@ -28,7 +29,7 @@ export class SendQueue {
     onFail = () => {},
   }) {
     Object.assign(this, {
-      sender, waitUntilReady, minDelayMs, jitterMs, maxQueue, connectWaitMs,
+      sender, waitUntilReady, minDelayMs, jitterMs, maxQueue, connectWaitMs, sendTimeoutMs,
       maxAttempts, retryBaseMs, now, sleep, random, onSent, onFail,
     });
     this.items = [];
@@ -100,8 +101,21 @@ export class SendQueue {
       }
 
       const startedAt = this.now();
+      let timeoutHandle = null;
       try {
-        const res = await this.sender(item.jid, item.text);
+        const sendPromise = Promise.resolve(this.sender(item.jid, item.text));
+        const res =
+          this.sendTimeoutMs > 0
+            ? await Promise.race([
+                sendPromise,
+                new Promise((_, reject) => {
+                  timeoutHandle = setTimeout(
+                    () => reject(new Error(`SEND_TIMEOUT setelah ${this.sendTimeoutMs}ms`)),
+                    this.sendTimeoutMs
+                  );
+                }),
+              ])
+            : await sendPromise;
         const sentAt = this.now();
         this.lastSendAt = sentAt;
         const info = {
@@ -121,6 +135,8 @@ export class SendQueue {
         lastError = err;
         this.lastSendAt = this.now();
         if (attempt < this.maxAttempts) await this.sleep(this.retryBaseMs * 2 ** (attempt - 1));
+      } finally {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
       }
     }
 

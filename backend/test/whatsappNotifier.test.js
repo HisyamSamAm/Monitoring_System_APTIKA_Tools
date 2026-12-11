@@ -135,3 +135,12 @@ test("API key & URL bot dari env; kegagalan DB tidak menjatuhkan worker", async 
   assert.equal(seen[0].headers["x-api-key"], "rahasia");
   assert.deepEqual(result, { sent: 1, queued: 0, failed: 0 });
 });
+
+test("isGroupTarget & formatWhatsAppTarget tidak salah menganggap nomor bertanda hubung sebagai grup", () => {
+  const { isGroupTarget, formatWhatsAppTarget } = require("../src/notifier/whatsappNotifier");
+  assert.equal(isGroupTarget("0812-3456-7890"), false);
+  assert.equal(formatWhatsAppTarget("0812-3456-7890"), "6281234567890");
+  assert.equal(isGroupTarget("120363012345678901@g.us"), true);
+  assert.equal(formatWhatsAppTarget("120363012345678901@g.us"), "120363012345678901@g.us");
+  assert.equal(isGroupTarget("628123456789-1600000000"), true);
+});

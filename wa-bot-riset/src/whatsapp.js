@@ -109,13 +109,18 @@ export class WhatsAppManager extends EventEmitter {
   }
 
   async #resolveVersion() {
+    let timer = null;
     try {
-      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000));
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), 5000);
+      });
       const res = await Promise.race([this.b.fetchLatestBaileysVersion(), timeout]);
       return res?.version;
     } catch (err) {
       this.logger.warn('Gagal mengambil versi WhatsApp Web terbaru, pakai versi bawaan Baileys:', err.message);
       return undefined;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 

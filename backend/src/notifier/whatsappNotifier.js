@@ -6,7 +6,7 @@
  *
  * Konfigurasi (backend/.env) — dibaca setiap kali dipanggil:
  *   WA_ALERT_TARGETS   Nomor pribadi / JID grup tujuan, pisahkan koma. Kosong = notifikasi WA nonaktif.
- *                      contoh: 082315517254,6281234567890,120363012345678901@g.us
+ *                      contoh: 6281234567890,120363012345678901@g.us
  *   WA_ALERT_PERSONAL  (Opsional) Daftar nomor chat pribadi tambahan, pisahkan koma.
  *   WA_ALERT_GROUPS    (Opsional) Daftar JID grup tambahan (@g.us), pisahkan koma.
  *   WA_BOT_URL         default http://127.0.0.1:3005
@@ -29,22 +29,25 @@ const jam = (ms) =>
   new Date(ms).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour12: false }).replace(/:/g, ".");
 
 /**
- * Mengecek apakah string target merupakan ID Grup WhatsApp
+ * Mengecek apakah string target merupakan ID Grup WhatsApp (tidak salah mengira nomor 0812-3456-7890 sebagai grup)
  */
 function isGroupTarget(target) {
   if (!target || typeof target !== "string") return false;
   const raw = target.trim();
-  return (
-    raw.endsWith("@g.us") ||
-    raw.includes("-") ||
-    (raw.startsWith("120363") && raw.replace(/[^0-9]/g, "").length >= 15)
-  );
+  if (!raw) return false;
+  if (raw.endsWith("@g.us")) {
+    const local = raw.slice(0, -5);
+    return /^[\d-]+$/.test(local) && local.length >= 6;
+  }
+  if (/^\d{8,}-\d{8,}$/.test(raw)) return true;
+  if (/^120363\d{10,}$/.test(raw)) return true;
+  return false;
 }
 
 /**
  * Normalisasi input target (Nomor Pribadi maupun ID Grup) agar siap dikirim ke bot Baileys:
  * - Grup: memastikan berakhiran "@g.us" (contoh: "120363012345678901@g.us")
- * - Pribadi: menormalisasi "08..." / "+628..." menjadi "628..." (contoh: "6282315517254")
+ * - Pribadi: menormalisasi "08..." / "+628..." menjadi "628..." (contoh: "6281234567890")
  */
 function formatWhatsAppTarget(target) {
   if (!target || typeof target !== "string") return null;

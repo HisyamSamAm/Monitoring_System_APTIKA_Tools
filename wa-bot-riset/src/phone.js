@@ -17,16 +17,18 @@ export function normalizeNumber(input) {
   return digits;
 }
 
-/** Mengecek apakah string adalah JID atau ID Grup WhatsApp */
+/** Mengecek apakah string adalah JID atau ID Grup WhatsApp (tidak salah mengira nomor 0812-3456-7890 sebagai grup) */
 export function isGroupJid(input) {
   if (typeof input !== 'string') return false;
   const t = input.trim();
-  return (
-    /^[\d-]+@g\.us$/.test(t) ||
-    t.endsWith('@g.us') ||
-    t.includes('-') ||
-    (t.startsWith('120363') && t.replace(/\D/g, '').length >= 15)
-  );
+  if (!t) return false;
+  if (t.endsWith('@g.us')) {
+    const local = t.slice(0, -5);
+    return /^[\d-]+$/.test(local) && local.length >= 6;
+  }
+  if (/^\d{8,}-\d{8,}$/.test(t)) return true;
+  if (/^120363\d{10,}$/.test(t)) return true;
+  return false;
 }
 
 /**

@@ -21,8 +21,11 @@ test('normalizeNumber: input tidak valid -> null', () => {
 
 test('toJid & jidToNumber', () => {
   assert.equal(toJid('08123456789'), '628123456789@s.whatsapp.net');
+  assert.equal(toJid('0812-3456-7890'), '6281234567890@s.whatsapp.net');
+  assert.equal(toJid('+62-812-3456-7890'), '6281234567890@s.whatsapp.net');
   assert.equal(toJid('120363012345678901@g.us'), '120363012345678901@g.us');
   assert.equal(toJid('628123456789-1600000000@g.us'), '628123456789-1600000000@g.us');
+  assert.equal(toJid('628123456789-1600000000'), '628123456789-1600000000@g.us');
   assert.equal(toJid('628123456789@s.whatsapp.net'), '628123456789@s.whatsapp.net');
   assert.equal(toJid('bukan nomor'), null);
   assert.equal(jidToNumber('628123456789:12@s.whatsapp.net'), '628123456789');

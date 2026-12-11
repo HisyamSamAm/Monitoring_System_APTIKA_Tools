@@ -22,8 +22,8 @@ export function createCommands({
   now = () => new Date(),
 }) {
   const adminSet = new Set(adminNumbers);
-  // Jika ADMIN_NUMBERS kosong di .env, izinkan semua; jika diisi, cek apakah termasuk admin
-  const isAuthorized = (number) => (adminSet.size === 0 ? true : Boolean(number) && adminSet.has(number));
+  // Fail-closed: jika ADMIN_NUMBERS kosong, tolak semua perintah chatbot
+  const isAuthorized = (number) => adminSet.size > 0 && Boolean(number) && adminSet.has(number);
 
   const listApps = (title, apps, limit = 40) => {
     if (!apps.length) return `${title}\n\nTidak ada. 🎉`;

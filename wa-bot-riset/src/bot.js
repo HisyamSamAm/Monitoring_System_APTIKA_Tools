@@ -26,7 +26,12 @@ export function createBot({ config, logger, baileys, baileysLogger, normalizeMes
   });
 
   const commands = createCommands({
-    backend: backend ?? createBackendClient({ baseUrl: config.backendUrl }),
+    backend:
+      backend ??
+      createBackendClient({
+        baseUrl: config.backendUrl,
+        apiKey: config.backendApiKey,
+      }),
     adminNumbers: config.adminNumbers,
     getGroups: () =>
       typeof whatsapp.getGroups === 'function'

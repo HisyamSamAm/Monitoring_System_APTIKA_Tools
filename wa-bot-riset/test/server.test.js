@@ -152,6 +152,13 @@ test('API key: wajib bila diisi, /health tetap terbuka', async () => {
   await t.close();
 });
 
+test('fail-closed: HOST non-loopback (0.0.0.0) tanpa API_KEY menolak request /api/*', async () => {
+  const t = await startApp({ env: { HOST: '0.0.0.0', API_KEY: '' } });
+  const res = await t.post({ nomor: '081234567890', pesan: 'x' });
+  assert.equal(res.status, 503);
+  await t.close();
+});
+
 test('CORS: hanya origin dashboard yang diizinkan', async () => {
   const t = await startApp();
   const ok = await fetch(`${t.base}/api/wa/status`, { headers: { Origin: 'http://localhost:3000' } });
