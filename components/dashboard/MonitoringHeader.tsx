@@ -50,7 +50,7 @@ export function MonitoringHeader({ onOpenSidebar, onNavigateTab }: MonitoringHea
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border bg-white px-4 shadow-2xs">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border bg-white px-4 shadow-sm">
       {/* Left — hamburger on mobile */}
       <div className="flex min-w-0 items-center gap-2">
         <button
@@ -168,7 +168,7 @@ export function MonitoringHeader({ onOpenSidebar, onNavigateTab }: MonitoringHea
           >
             <span
               className={cn(
-                "flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold shadow-2xs",
+                "flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold shadow-sm",
                 user?.avatarBg || "bg-brand text-white"
               )}
             >

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { getUsers, getRoles, saveUser } from "@/lib/data/users";
 import type { UserAccount, RoleDefinition } from "@/lib/types/user";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { initialOpdSummaries } from "@/lib/dashboard-data";
+import { useMonitoringData } from "@/lib/monitoring-store";
 
 type ActiveTab = "pengguna" | "role";
 
@@ -25,6 +25,7 @@ interface UserFormData {
   name: string;
   email: string;
   username: string;
+  password: string;
   role: string;
   roleLabel: string;
   opdCode: string;
@@ -33,8 +34,15 @@ interface UserFormData {
 }
 
 const INITIAL_FORM: UserFormData = {
-  name: "", email: "", username: "", role: "operator", roleLabel: "Operator",
-  opdCode: "", opdName: "", isActive: true,
+  name: "",
+  email: "",
+  username: "",
+  password: "",
+  role: "operator",
+  roleLabel: "Operator",
+  opdCode: "",
+  opdName: "",
+  isActive: true,
 };
 
 const ROLE_OPTIONS = [
@@ -46,25 +54,30 @@ const ROLE_OPTIONS = [
 
 interface UserFormModalProps {
   editingUser: UserAccount | null;
+  opdOptions: Array<{ code: string; name: string }>;
   onClose: () => void;
   onSave: (data: UserFormData) => Promise<void>;
 }
 
-function UserFormModal({ editingUser, onClose, onSave }: UserFormModalProps) {
+function UserFormModal({ editingUser, opdOptions, onClose, onSave }: UserFormModalProps) {
   const [form, setForm] = useState<UserFormData>(
-    editingUser ? {
-      id: editingUser.id,
-      name: editingUser.name,
-      email: editingUser.email,
-      username: editingUser.username,
-      role: editingUser.role,
-      roleLabel: editingUser.roleLabel,
-      opdCode: editingUser.opdCode || "",
-      opdName: editingUser.opdName || "",
-      isActive: editingUser.isActive,
-    } : INITIAL_FORM
+    editingUser
+      ? {
+          id: editingUser.id,
+          name: editingUser.name,
+          email: editingUser.email,
+          username: editingUser.username,
+          password: "",
+          role: editingUser.role,
+          roleLabel: editingUser.roleLabel,
+          opdCode: editingUser.opdCode || "",
+          opdName: editingUser.opdName || "",
+          isActive: editingUser.isActive,
+        }
+      : INITIAL_FORM
   );
   const [errors, setErrors] = useState<Partial<Record<keyof UserFormData, string>>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const validate = () => {
@@ -72,16 +85,32 @@ function UserFormModal({ editingUser, onClose, onSave }: UserFormModalProps) {
     if (!form.name.trim()) e.name = "Nama wajib diisi";
     if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = "Email tidak valid";
     if (!form.username.trim()) e.username = "Username wajib diisi";
+    if (!editingUser && form.password.trim().length < 8) {
+      e.password = "Kata sandi awal minimal 8 karakter";
+    }
+    if (editingUser && form.password.trim() && form.password.trim().length < 8) {
+      e.password = "Kata sandi baru minimal 8 karakter";
+    }
     return e;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs = validate();
-    if (Object.keys(errs).length > 0) { setErrors(errs); return; }
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs);
+      return;
+    }
     setIsSaving(true);
-    try { await onSave(form); onClose(); }
-    finally { setIsSaving(false); }
+    setSubmitError(null);
+    try {
+      await onSave(form);
+      onClose();
+    } catch (err: any) {
+      setSubmitError(err?.message || "Gagal menyimpan pengguna.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const setField = <K extends keyof UserFormData>(key: K, value: UserFormData[K]) => {
@@ -91,7 +120,7 @@ function UserFormModal({ editingUser, onClose, onSave }: UserFormModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       role="dialog"
       aria-modal="true"
@@ -105,6 +134,11 @@ function UserFormModal({ editingUser, onClose, onSave }: UserFormModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          {submitError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {submitError}
+            </div>
+          )}
           <div>
             <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Nama Lengkap *</label>
             <input
@@ -142,6 +176,20 @@ function UserFormModal({ editingUser, onClose, onSave }: UserFormModalProps) {
           </div>
 
           <div>
+            <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">
+              {editingUser ? "Kata Sandi Baru (Opsional)" : "Kata Sandi Awal *"}
+            </label>
+            <input
+              type="password"
+              value={form.password}
+              onChange={(e) => setField("password", e.target.value)}
+              placeholder={editingUser ? "Biarkan kosong jika tidak diganti" : "Minimal 8 karakter"}
+              className={cn("w-full rounded-lg border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand", errors.password ? "border-red-400" : "border-border")}
+            />
+            {errors.password && <p className="text-red-500 text-[10px] mt-1">{errors.password}</p>}
+          </div>
+
+          <div>
             <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Role / Hak Akses</label>
             <div className="relative">
               <select
@@ -166,14 +214,14 @@ function UserFormModal({ editingUser, onClose, onSave }: UserFormModalProps) {
                 <select
                   value={form.opdCode}
                   onChange={(e) => {
-                    const opd = initialOpdSummaries.find((o) => o.code === e.target.value);
+                    const opd = opdOptions.find((o) => o.code === e.target.value);
                     setField("opdCode", e.target.value);
                     setField("opdName", opd?.name || "");
                   }}
                   className="w-full appearance-none rounded-lg border border-border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
                 >
                   <option value="">-- Pilih OPD --</option>
-                  {initialOpdSummaries.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+                  {opdOptions.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
                 </select>
                 <ChevronDown className="absolute right-3 top-2.5 h-3.5 w-3.5 text-ink/40 pointer-events-none" />
               </div>
@@ -235,12 +283,25 @@ function RoleCard({ role }: { role: RoleDefinition }) {
 }
 
 export function UserRoleView() {
+  const { applications } = useMonitoringData();
   const [activeTab, setActiveTab] = useState<ActiveTab>("pengguna");
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [formModal, setFormModal] = useState<{ open: boolean; user: UserAccount | null }>({ open: false, user: null });
+
+  const opdOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    applications.forEach((a: any) => {
+      if (a?.department?.code && a?.department?.name) {
+        map.set(String(a.department.code).toLowerCase(), a.department.name);
+      }
+    });
+    return [...map.entries()]
+      .map(([code, name]) => ({ code, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [applications]);
 
   useEffect(() => {
     getUsers().then((data) => setUsers(data || []));
@@ -258,7 +319,15 @@ export function UserRoleView() {
   }, [users, roleFilter, searchQuery]);
 
   const handleSave = async (data: UserFormData) => {
-    await saveUser({ ...data, role: data.role as import("@/lib/types/user").UserRoleKey });
+    const payload: any = {
+      ...data,
+      role: data.role as import("@/lib/types/user").UserRoleKey,
+    };
+    if (!payload.password) delete payload.password;
+    const res = await saveUser(payload);
+    if (!res.success) {
+      throw new Error(res.message || "Gagal menyimpan pengguna.");
+    }
     const refreshed = await getUsers();
     setUsers(refreshed || []);
   };
@@ -404,6 +473,7 @@ export function UserRoleView() {
       {formModal.open && (
         <UserFormModal
           editingUser={formModal.user}
+          opdOptions={opdOptions}
           onClose={() => setFormModal({ open: false, user: null })}
           onSave={handleSave}
         />

@@ -22,6 +22,10 @@ const TERMINOLOGY_SCANNED_FILES = [
   "components/incidents/IncidentManagementView.tsx",
   "components/notifications/NotificationsView.tsx",
   "components/reports/UptimeReportView.tsx",
+  "components/reports/DisruptionReportView.tsx",
+  "components/reports/ExportReportView.tsx",
+  "components/dashboard/OpdSummaryGrid.tsx",
+  "components/audit/AuditTrailView.tsx",
 ];
 
 function stripCodeCommentsAndImports(source) {

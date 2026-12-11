@@ -74,7 +74,7 @@ export function StatusDonutChart({ appMetrics = [] }: StatusDonutChartProps) {
   }));
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-border bg-white shadow-2xs">
+    <div className="flex h-full flex-col rounded-xl border border-border bg-white shadow-sm">
       {/* Header */}
       <div className="px-4 pt-4 pb-3">
         <h2 className="text-sm font-semibold text-ink">Distribusi Status</h2>

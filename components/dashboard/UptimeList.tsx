@@ -127,7 +127,7 @@ export function TopUptimeWidget({ limit = 6, onViewAll }: TopUptimeProps) {
   const maxUptime = 100;
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-border bg-white shadow-2xs">
+    <div className="flex h-full flex-col rounded-xl border border-border bg-white shadow-sm">
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <h2 className="text-sm font-semibold text-ink">Top Service Uptime</h2>
         {onViewAll && (
@@ -210,7 +210,7 @@ export function UptimeList() {
   return (
     <div className="space-y-4">
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-white p-3 shadow-2xs">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-white p-3 shadow-sm">
         
         {/* Kolom Search dengan Tombol Clear (X) */}
         <div className="relative flex-1 min-w-[200px]">
@@ -269,7 +269,7 @@ export function UptimeList() {
       </div>
 
       {/* Services list */}
-      <div className="rounded-xl border border-border bg-white shadow-2xs overflow-hidden">
+      <div className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
         <div className="divide-y divide-border/60">
           {filtered.length === 0 ? (
              <div className="p-8 text-center text-xs text-ink/50">Data layanan tidak ditemukan.</div>

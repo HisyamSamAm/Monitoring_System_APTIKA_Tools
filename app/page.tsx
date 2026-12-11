@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { Activity } from "lucide-react";
 import { MonitoringDataProvider, useMonitoringData } from "@/lib/monitoring-store";
 
@@ -8,23 +9,31 @@ import { LoginModal } from "@/components/auth/LoginModal";
 import { DashboardIncidentList } from "@/components/dashboard/IncidentTable";
 import { MonitoringHeader } from "@/components/dashboard/MonitoringHeader";
 import { MonitoringSidebar, type NavTabId } from "@/components/dashboard/MonitoringSidebar";
-import { DashboardOpdSummary, OpdSummaryGrid } from "@/components/dashboard/OpdSummaryGrid";
-import { SettingsView } from "@/components/dashboard/SettingsView";
-import { SslMonitorView } from "@/components/dashboard/SslMonitorView";
+import { DashboardOpdSummary } from "@/components/dashboard/OpdSummaryGrid";
 import { StatusCard } from "@/components/dashboard/StatusCard";
 import { StatusDonutChart } from "@/components/dashboard/StatusDonutChart";
 import { StatusTrendChart } from "@/components/dashboard/StatusTrendChart";
-import { TopUptimeWidget, UptimeList } from "@/components/dashboard/UptimeList";
+import { TopUptimeWidget } from "@/components/dashboard/UptimeList";
 
-import { IncidentManagementView } from "@/components/incidents/IncidentManagementView";
-import { ResponseTimeView } from "@/components/responsetime/ResponseTimeView";
-import { UptimeReportView } from "@/components/reports/UptimeReportView";
-import { DisruptionReportView } from "@/components/reports/DisruptionReportView";
-import { ExportReportView } from "@/components/reports/ExportReportView";
-import { NotificationsView } from "@/components/notifications/NotificationsView";
-import { UserRoleView } from "@/components/users/UserRoleView";
-import { IntegrationsView } from "@/components/integrations/IntegrationsView";
-import { AuditTrailView } from "@/components/audit/AuditTrailView";
+const TabFallback = () => (
+  <div className="rounded-xl border border-border bg-white p-8 text-center text-xs text-ink/50">
+    Memuat modul...
+  </div>
+);
+
+const UptimeList = dynamic(() => import("@/components/dashboard/UptimeList").then((m) => m.UptimeList), { ssr: false, loading: TabFallback });
+const OpdSummaryGrid = dynamic(() => import("@/components/dashboard/OpdSummaryGrid").then((m) => m.OpdSummaryGrid), { ssr: false, loading: TabFallback });
+const SettingsView = dynamic(() => import("@/components/dashboard/SettingsView").then((m) => m.SettingsView), { ssr: false, loading: TabFallback });
+const SslMonitorView = dynamic(() => import("@/components/dashboard/SslMonitorView").then((m) => m.SslMonitorView), { ssr: false, loading: TabFallback });
+const IncidentManagementView = dynamic(() => import("@/components/incidents/IncidentManagementView").then((m) => m.IncidentManagementView), { ssr: false, loading: TabFallback });
+const ResponseTimeView = dynamic(() => import("@/components/responsetime/ResponseTimeView").then((m) => m.ResponseTimeView), { ssr: false, loading: TabFallback });
+const UptimeReportView = dynamic(() => import("@/components/reports/UptimeReportView").then((m) => m.UptimeReportView), { ssr: false, loading: TabFallback });
+const DisruptionReportView = dynamic(() => import("@/components/reports/DisruptionReportView").then((m) => m.DisruptionReportView), { ssr: false, loading: TabFallback });
+const ExportReportView = dynamic(() => import("@/components/reports/ExportReportView").then((m) => m.ExportReportView), { ssr: false, loading: TabFallback });
+const NotificationsView = dynamic(() => import("@/components/notifications/NotificationsView").then((m) => m.NotificationsView), { ssr: false, loading: TabFallback });
+const UserRoleView = dynamic(() => import("@/components/users/UserRoleView").then((m) => m.UserRoleView), { ssr: false, loading: TabFallback });
+const IntegrationsView = dynamic(() => import("@/components/integrations/IntegrationsView").then((m) => m.IntegrationsView), { ssr: false, loading: TabFallback });
+const AuditTrailView = dynamic(() => import("@/components/audit/AuditTrailView").then((m) => m.AuditTrailView), { ssr: false, loading: TabFallback });
 
 import { useAuth } from "@/lib/auth-context";
 

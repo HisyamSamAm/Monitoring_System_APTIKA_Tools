@@ -8,14 +8,15 @@ import { cn } from "@/lib/utils";
 export interface Application {
   id: string;
   name: string;
-  status: "ONLINE" | "WARNING" | "OFFLINE";
-  department: {
+  status: "ONLINE" | "WARNING" | "OFFLINE" | "MAINTENANCE";
+  department?: {
     id: string;
     code: string;
     name: string;
-  };
-  latency?: number;
-  uptimePercent?: number;
+  } | null;
+  lastLatencyMs?: number | null;
+  latency?: number | null;
+  uptimePercent?: number | null;
 }
 
 interface DashboardOpdProps {
@@ -29,18 +30,20 @@ function useProcessedOpdData(apps: Application[]) {
     if (!apps || apps.length === 0) return [];
 
     const grouped = apps.reduce((acc, app) => {
-      const deptCode = app.department.code;
+      const deptCode = app.department?.code || "jabar";
+      const deptName = app.department?.name || "Pemerintah Provinsi Jawa Barat";
       if (!acc[deptCode]) {
         acc[deptCode] = {
           code: deptCode,
-          name: app.department.name,
+          name: deptName,
           totalApps: 0,
           onlineApps: 0,
           warningApps: 0,
           offlineApps: 0,
           totalLatency: 0,
+          latencyCount: 0,
           totalUptime: 0,
-          appsWithMetrics: 0,
+          uptimeCount: 0,
           appsList: [],
         };
       }
@@ -48,28 +51,30 @@ function useProcessedOpdData(apps: Application[]) {
       acc[deptCode].totalApps += 1;
       acc[deptCode].appsList.push(app.name);
 
-      if (app.status === "ONLINE") acc[deptCode].onlineApps += 1;
+      if (!app.status || app.status === "ONLINE") acc[deptCode].onlineApps += 1;
       if (app.status === "WARNING") acc[deptCode].warningApps += 1;
       if (app.status === "OFFLINE") acc[deptCode].offlineApps += 1;
 
-      // Fallback jika belum ada data metrik di db
-      const latency = app.latency || 0;
-      const uptime = app.uptimePercent || 100;
+      const latency = app.lastLatencyMs ?? app.latency ?? null;
+      if (latency != null && Number.isFinite(Number(latency))) {
+        acc[deptCode].totalLatency += Number(latency);
+        acc[deptCode].latencyCount += 1;
+      }
 
-      acc[deptCode].totalLatency += latency;
-      acc[deptCode].totalUptime += uptime;
-      acc[deptCode].appsWithMetrics += 1;
+      if (app.uptimePercent != null && Number.isFinite(Number(app.uptimePercent))) {
+        acc[deptCode].totalUptime += Number(app.uptimePercent);
+        acc[deptCode].uptimeCount += 1;
+      }
 
       return acc;
     }, {} as Record<string, any>);
 
     const summariesArray = Object.values(grouped).map((opd: any) => {
       const avgLatencyMs =
-        opd.appsWithMetrics > 0 ? Math.round(opd.totalLatency / opd.appsWithMetrics) : 0;
+        opd.latencyCount > 0 ? Math.round(opd.totalLatency / opd.latencyCount) : null;
       const avgUptime =
-        opd.appsWithMetrics > 0 ? opd.totalUptime / opd.appsWithMetrics : 100.0;
+        opd.uptimeCount > 0 ? opd.totalUptime / opd.uptimeCount : null;
 
-      // Tentukan status kesehatan berdasarkan jumlah aplikasi yang down/warning
       let healthStatus = "healthy";
       if (opd.offlineApps > 0) healthStatus = "critical";
       else if (opd.warningApps > 0) healthStatus = "warning";
@@ -115,8 +120,8 @@ export function DashboardOpdSummary({ onViewAll, applications }: DashboardOpdPro
           <button
             key={opd.code}
             type="button"
-            onClick={() => window.open(`/opd/${opd.code}`, "_blank")}
-            className="flex flex-col justify-between p-3 text-left transition-all rounded-xl border border-slate-200/80 bg-white shadow-2xs hover:border-teal-500/50 hover:shadow-xs"
+            onClick={() => window.open(`/opd/${encodeURIComponent(opd.code)}`, "_blank", "noopener,noreferrer")}
+            className="flex flex-col justify-between p-3 text-left transition-all rounded-xl border border-slate-200/80 bg-white shadow-sm hover:border-teal-500/50 hover:shadow"
           >
             <div>
               <div className="flex items-center gap-2">
@@ -152,7 +157,9 @@ export function DashboardOpdSummary({ onViewAll, applications }: DashboardOpdPro
             <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1 w-full text-[11px]">
               <div className="flex items-center justify-between text-slate-400">
                 <span>Latency</span>
-                <span className="font-mono font-semibold text-slate-700">{opd.avgLatencyMs} ms</span>
+                <span className="font-mono font-semibold text-slate-700">
+                  {opd.avgLatencyMs == null ? "—" : `${opd.avgLatencyMs} ms`}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Uptime</span>
@@ -166,7 +173,7 @@ export function DashboardOpdSummary({ onViewAll, applications }: DashboardOpdPro
                       : "text-emerald-600"
                   )}
                 >
-                  {opd.avgUptime.toFixed(2)}%
+                  {opd.avgUptime == null ? "Belum Diukur" : `${opd.avgUptime.toFixed(2)}%`}
                 </span>
               </div>
             </div>
@@ -225,7 +232,7 @@ export function OpdSummaryGrid({ applications }: { applications: Application[] }
         {filtered.map((opd) => (
           <div
             key={opd.code}
-            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs hover:border-teal-400 transition-all"
+            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm hover:border-teal-400 transition-all"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -247,12 +254,10 @@ export function OpdSummaryGrid({ applications }: { applications: Application[] }
               <h3 className="mt-2 text-xs font-bold text-slate-900 line-clamp-1" title={opd.name}>
                 {opd.name}
               </h3>
-              {/* Kategori diubah menjadi info insiden aktif (lebih relevan) */}
               <p className="text-[10px] text-slate-400">
-                {opd.offlineApps > 0 || opd.warningApps > 0 
-                  ? `${opd.offlineApps + opd.warningApps} Insiden Aktif` 
-                  : 'Semua Layanan Normal'
-                }
+                {opd.offlineApps > 0 || opd.warningApps > 0
+                  ? `${opd.offlineApps + opd.warningApps} Layanan Non-Aktif / Peringatan`
+                  : "Semua Layanan Aktif"}
               </p>
 
               <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-lg border border-slate-100 bg-slate-50 p-2 text-center">
@@ -275,7 +280,7 @@ export function OpdSummaryGrid({ applications }: { applications: Application[] }
 
             <button
               type="button"
-              onClick={() => window.open(`/opd/${opd.code}`, "_blank")}
+              onClick={() => window.open(`/opd/${encodeURIComponent(opd.code)}`, "_blank", "noopener,noreferrer")}
               className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 transition-colors"
             >
               Lihat {opd.appsList.length} Aplikasi
