@@ -2,6 +2,15 @@ const prisma = require('../src/db/prisma');
 const bcrypt = require('bcryptjs');
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('DILARANG menjalankan seed.js destruktif di production. Gunakan scripts/bootstrap-admin.js.');
+  }
+
+  const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!seedAdminPassword || seedAdminPassword.length < 8) {
+    throw new Error('Setel SEED_ADMIN_PASSWORD (minimal 8 karakter) sebelum menjalankan seed lokal.');
+  }
+
   console.log("Membersihkan data lama untuk mencegah duplikat...");
   
   await prisma.application.deleteMany({});
@@ -12,12 +21,13 @@ async function main() {
 
   console.log("Memasukkan data baru yang bersih...");
 
-  // 1. Data Awal Roles
+  // 1. Data Awal 4 Role Kanonik
   await prisma.role.createMany({
     data: [
-      { id: 1, name: 'ADMIN', description: 'Administrator Diskominfo' },
-      { id: 2, name: 'OPERATOR_OPD', description: 'Operator Perangkat Daerah' },
-      { id: 3, name: 'PIMPINAN', description: 'Akses Read-Only Pimpinan' },
+      { id: 1, name: 'ADMIN', description: 'Super Admin APTIKA' },
+      { id: 2, name: 'ADMIN_OPD', description: 'Admin Perangkat Daerah' },
+      { id: 3, name: 'PIMPINAN', description: 'Eksekutif Viewer (Read-Only)' },
+      { id: 4, name: 'OPERATOR', description: 'Operator Monitoring' },
     ],
   });
 
@@ -28,14 +38,15 @@ async function main() {
     ],
   });
 
-  // 3. Data Awal User Admin
-  const hashedPassword = await bcrypt.hash('admin123', 10);
+  // 3. Data Awal User Admin (dari SEED_ADMIN_PASSWORD, bukan password hardcode)
+  const hashedPassword = await bcrypt.hash(seedAdminPassword, 10);
   await prisma.user.create({
     data: {
       name: 'Super Admin Diskominfo',
       email: 'admin@diskominfo.go.id',
       password: hashedPassword,
       roleId: 1,
+      isActive: true,
     },
   });
 
