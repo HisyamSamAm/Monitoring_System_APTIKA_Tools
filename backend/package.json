@@ -2,13 +2,13 @@
   "name": "aptika-monitoring-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "Backend foundation for Sistem Monitoring Aplikasi APTIKA",
+  "description": "Backend service for Sistem Monitoring Aplikasi APTIKA",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "dev": "node --watch src/server.js",
-    "build": "npx prisma generate && npx playwright install chromium --with-deps",
+    "build": "npx prisma generate",
     "vercel-build": "npx prisma generate && mkdir -p public && touch public/.gitkeep",
     "start": "node src/server.js",
     "test": "node --test",
@@ -19,23 +19,20 @@
   "dependencies": {
     "@prisma/client": "^6.16.0",
     "axios": "^1.20.0",
-    "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
-    "bullmq": "^5.58.0",
     "cors": "^2.8.6",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
     "express-validator": "^7.3.2",
-    "ioredis": "^5.7.0",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
-    "node-cron": "^4.6.0",
     "nodemailer": "^10.1.2",
     "playwright": "^1.63.0",
     "sharp": "^0.35.4"
   },
   "devDependencies": {
-    "prisma": "^6.16.0",
-    "redis-memory-server": "^0.17.1"
+    "prisma": "^6.16.0"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

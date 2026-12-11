@@ -8,10 +8,11 @@ const { startMonitoringWorker, stopMonitoringWorker } = require("../workers/moni
 const { startRetentionWorker } = require("../workers/retentionWorker");
 const { startSslWorker } = require("../workers/sslWorker");
 
+// shortcut: in-process scheduler & rate limiter for single-instance free tier; revisit if horizontal multi-node worker scaling >2,000 targets is needed
 const port = Number.parseInt(process.env.PORT || "3001", 10);
 const screenshotsEnabled = process.env.SCREENSHOTS_ENABLED !== "false";
 const app = createApp({
-  readiness: createReadinessCheck({ prisma, redisUrl: process.env.REDIS_URL }),
+  readiness: createReadinessCheck({ prisma }),
   screenshotsEnabled,
   startWorkers: false,
 });

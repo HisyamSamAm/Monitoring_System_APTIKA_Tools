@@ -1,7 +1,6 @@
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
-const Redis = require("ioredis");
 
 // Keep the health route tests from starting the monitoring workers.
 process.env.VERCEL = "1";
@@ -63,13 +62,10 @@ test("creating the app can leave worker startup to the server", (t) => {
   assert.equal(startSsl.mock.callCount(), 0);
 });
 
-test("GET /api/health/ready confirms PostgreSQL and Redis are ready", async () => {
+test("GET /api/health/ready confirms PostgreSQL readiness without Redis", async () => {
   const readiness = createReadinessCheck({
     prisma: {
       $queryRawUnsafe: async () => 1,
-    },
-    redis: {
-      ping: async () => "PONG",
     },
   });
 
@@ -79,20 +75,16 @@ test("GET /api/health/ready confirms PostgreSQL and Redis are ready", async () =
   assert.deepEqual(response.body, {
     dependencies: {
       database: "ok",
-      redis: "ok",
     },
     status: "ok",
   });
 });
 
-test("GET /api/health/ready reports only Redis as unavailable when it rejects", async () => {
+test("GET /api/health/ready returns 503 when PostgreSQL rejects", async () => {
   const readiness = createReadinessCheck({
     prisma: {
-      $queryRawUnsafe: async () => 1,
-    },
-    redis: {
-      ping: async () => {
-        throw new Error("Redis tidak dapat dihubungi");
+      $queryRawUnsafe: async () => {
+        throw new Error("PostgreSQL tidak dapat dihubungi");
       },
     },
   });
@@ -102,33 +94,10 @@ test("GET /api/health/ready reports only Redis as unavailable when it rejects", 
   assert.equal(response.status, 503);
   assert.deepEqual(response.body, {
     dependencies: {
-      database: "ok",
-      redis: "error",
+      database: "error",
     },
     status: "error",
   });
-});
-
-test("GET /api/health/ready checks a configured Redis URL over TLS", async (t) => {
-  const ping = t.mock.method(Redis.prototype, "ping", async function () {
-    assert.equal(this.options.host, "redis.example.test");
-    assert.equal(this.options.port, 6379);
-    assert.ok(this.options.tls);
-    return "PONG";
-  });
-  const readiness = createReadinessCheck({
-    prisma: { $queryRawUnsafe: async () => 1 },
-    redisUrl: "rediss://default:test-password@redis.example.test:6379",
-  });
-
-  const response = await request(createApp({ readiness }), "/api/health/ready");
-
-  assert.equal(response.status, 200);
-  assert.deepEqual(response.body, {
-    dependencies: { database: "ok", redis: "ok" },
-    status: "ok",
-  });
-  assert.equal(ping.mock.callCount(), 1);
 });
 
 test("GET /api/health/ready returns 503 when the database client throws synchronously", async () => {
@@ -138,28 +107,21 @@ test("GET /api/health/ready returns 503 when the database client throws synchron
         throw new Error("PostgreSQL tidak dapat diperiksa");
       },
     },
-    redis: { ping: async () => "PONG" },
   });
 
   const response = await request(createApp({ readiness }), "/api/health/ready");
 
   assert.equal(response.status, 503);
   assert.deepEqual(response.body, {
-    dependencies: { database: "error", redis: "ok" },
+    dependencies: { database: "error" },
     status: "error",
   });
 });
 
-test("GET /api/health/ready returns 503 when Redis is unconfigured", async () => {
-  const readiness = createReadinessCheck({
-    prisma: { $queryRawUnsafe: async () => 1 },
-  });
+test("Vercel serverless entrypoint loads cleanly without Redis and serves liveness", async () => {
+  const serverlessApp = require("../api/index");
+  const response = await request(serverlessApp, "/api/health/live");
 
-  const response = await request(createApp({ readiness }), "/api/health/ready");
-
-  assert.equal(response.status, 503);
-  assert.deepEqual(response.body, {
-    dependencies: { database: "ok", redis: "error" },
-    status: "error",
-  });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.status, "ok");
 });

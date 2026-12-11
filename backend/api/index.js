@@ -1,23 +1,12 @@
 require("dotenv").config();
 const { createApp } = require("../src/app");
-const { prisma } = require("../src/db/prisma");
+const prisma = require("../src/db/prisma");
+const { createReadinessCheck } = require("../src/health/readiness");
 
-let readiness;
-if (process.env.REDIS_URL) {
-  const { createReadinessCheck } = require("../src/health/readiness");
-  const { redisConnection } = require("../src/queues/connection");
-  readiness = createReadinessCheck({ prisma, redis: redisConnection });
-} else {
-  readiness = async () => {
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      return { database: "ok", redis: "ok" };
-    } catch (err) {
-      return { database: "error", redis: "skipped" };
-    }
-  };
-}
-
-const app = createApp({ readiness });
+const app = createApp({
+  readiness: createReadinessCheck({ prisma }),
+  screenshotsEnabled: false,
+  startWorkers: false,
+});
 
 module.exports = app;

@@ -25,7 +25,7 @@ function sanitizeSegment(value, fallback) {
 }
 
 function createApp({
-  readiness = async () => ({ database: "error", redis: "error" }),
+  readiness = async () => ({ database: "error" }),
   screenshotsEnabled = true,
   startWorkers = !process.env.VERCEL,
 } = {}) {
@@ -131,7 +131,7 @@ function createApp({
 
   app.get("/api/health/ready", async (_request, response) => {
     const dependencies = await readiness();
-    const isReady = dependencies.database === "ok" && dependencies.redis === "ok";
+    const isReady = dependencies.database === "ok";
 
     response.status(isReady ? 200 : 503).json({
       dependencies,
