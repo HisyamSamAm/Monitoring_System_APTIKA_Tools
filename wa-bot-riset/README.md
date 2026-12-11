@@ -37,10 +37,11 @@ Hanya dibalas untuk nomor di `ADMIN_NUMBERS` (chat pribadi maupun grup). Prefix 
 | `!down` | Daftar aplikasi OFFLINE |
 | `!warning` | Daftar aplikasi lambat |
 | `!cek <nama/url>` | Status aplikasi tertentu |
+| `!id`, `!grup` | Cek JID chat/grup dan daftar grup yang diikuti bot |
 | `!info` | Koneksi bot, RAM, CPU, antrean |
 | `!help`, `!ping` | Bantuan / tes hidup |
 
-Data diambil dari endpoint backend yang sudah ada: `GET /api/applications/status-bot`.
+Data diambil dari endpoint backend `GET /api/applications/status-bot` dengan header `x-bot-api-key` (`BACKEND_API_KEY` atau fallback `API_KEY`). Jika `ADMIN_NUMBERS` kosong, bot menolak seluruh perintah chatbot masuk (*fail-closed*).
 
 ## API HTTP (kontrak lama dipertahankan)
 
@@ -51,10 +52,10 @@ Data diambil dari endpoint backend yang sudah ada: `GET /api/applications/status
 - `nomor`: nomor (08…/62…) atau JID grup (`…@g.us`). `pesan` panjang otomatis dipecah.
 - `t0` (opsional): waktu gangguan terdeteksi (epoch ms) → dipakai untuk menghitung delay alerting.
 - `async: true` → langsung balas `202`, pesan diproses antrean.
-- Respons: `200 sent`, `202 queued`, `400` input salah, `503` WA belum terhubung / antrean penuh, `502` gagal kirim.
+- Respons: `200 sent`, `202 queued`, `400` input salah / melebihi `MAX_PARTS`, `429` antrean penuh, `503` WA belum terhubung / `API_KEY` belum diisi pada host non-loopback, `502` gagal kirim.
 
-Lainnya: `GET /health`, `GET /api/wa/status`, `GET /api/metrics`, `GET /qr`.
-Jika `API_KEY` diisi, semua endpoint (kecuali `/health`) butuh header `x-api-key`.
+Lainnya: `GET /health`, `GET /api/wa/status`, `GET /api/groups`, `GET /api/metrics`, `GET /qr`.
+Jika `API_KEY` diisi (wajib bila `HOST` bukan loopback), semua endpoint kecuali `/health` memverifikasi `x-api-key` / `Authorization: Bearer` / `?key=` memakai `crypto.timingSafeEqual`.
 
 ## Data untuk paper: `GET /api/metrics`
 

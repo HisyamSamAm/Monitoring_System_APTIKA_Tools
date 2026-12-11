@@ -1,81 +1,47 @@
-# Backend MVP — Monitoring System APTIKA
+# Backend API & Workers — Monitoring System APTIKA
 
-Backend ini berdiri terpisah dari frontend Next.js di root repository. Tahap ini menyediakan fondasi Express, schema PostgreSQL melalui Prisma, serta antrean BullMQ yang menggunakan Redis. Belum ada autentikasi, API aplikasi, scheduler, atau HTTP checker.
+Backend Express 5 + Prisma 6 (PostgreSQL 18) yang menjalankan REST API terautentikasi dan in-process background workers **tanpa membutuhkan Redis/BullMQ** agar hemat RAM dan ramah free-tier.
 
-## Prasyarat lokal
+## Prasyarat Lokal
 
-- Node.js 20 atau lebih baru.
-- PostgreSQL yang berjalan pada `127.0.0.1:5432`.
-- Redis Laragon yang berjalan pada `127.0.0.1:6379`.
+- Node.js 22+ LTS
+- PostgreSQL 16/18 berjalan pada `127.0.0.1:5432` (database `monitoring-system`)
 
-Redis sudah tersedia pada instalasi Laragon komputer ini. Mulai server dan verifikasi dengan PowerShell:
-
-```powershell
-Start-Process -FilePath 'C:\laragon\bin\redis\redis-x64-5.0.14.1\redis-server.exe' -WindowStyle Hidden
-& 'C:\laragon\bin\redis\redis-x64-5.0.14.1\redis-cli.exe' ping
-```
-
-Perintah kedua harus menghasilkan `PONG`.
-
-PostgreSQL belum terpasang pada komputer ini. Instal PostgreSQL untuk Windows terlebih dahulu, lalu gunakan `psql.exe` dari folder `bin` instalasi PostgreSQL untuk membuat role dan database. Ganti nilai password contoh sebelum menjalankannya.
+## Setup & Menjalankan
 
 ```powershell
-$pgBin = 'C:\Program Files\PostgreSQL\16\bin'
-& "$pgBin\psql.exe" -U postgres -c "CREATE ROLE monitoring WITH LOGIN PASSWORD 'ganti-dengan-password-kuat';"
-& "$pgBin\psql.exe" -U postgres -c "CREATE DATABASE monitoring OWNER monitoring;"
+Copy-Item .env.example .env   # isi DATABASE_URL dan JWT_SECRET (min 32 karakter)
+npm ci
+npm run prisma:generate
+npx prisma migrate deploy
+
+# Buat akun Super Admin pertama (idempotent, tanpa menghapus data)
+$env:BOOTSTRAP_ADMIN_EMAIL="admin@jabarprov.go.id"
+$env:BOOTSTRAP_ADMIN_PASSWORD="GantiPasswordKuat123!"
+node scripts/bootstrap-admin.js
+
+npm run dev
 ```
 
-Jika versi PostgreSQL berbeda, ubah `16` pada `$pgBin` sesuai folder yang terpasang.
+API aktif pada `http://127.0.0.1:3001`.
 
-## Konfigurasi dan menjalankan API
+> **Catatan:** Jangan jalankan `prisma/seed.js` pada database production karena script tersebut menghapus data katalog dan menolak berjalan saat `NODE_ENV=production`. Gunakan `scripts/reconcile-production.js` (default dry-run, `--apply` untuk menulis) guna menonaktifkan URL privat/malformed dengan aman.
 
-1. Salin konfigurasi lokal dan ubah password pada `DATABASE_URL` agar sama dengan role PostgreSQL.
+## Workers In-Process
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+- `workers/uptimeWorker.js` — Scheduler jatuh tempo setiap 5 detik menghormati `Application.intervalSeconds` (30–86.400 dtk), validasi respons HTTP/HTTPS aktual (`src/checker/httpValidator.js`), rolling average harian WIB, dan auto-recovery status Non-Aktif.
+- `workers/sslWorker.js` — Pemeriksaan masa berlaku sertifikat TLS/HTTPS harian dengan cooldown alert 24 jam.
+- `workers/monitoringWorker.js` — Opsional (`SCREENSHOTS_ENABLED=true`), mengambil tangkapan layar WebP melalui satu instance Playwright Chromium dan menyimpannya via `local` atau `supabase` storage.
+- `workers/retentionWorker.js` — Rollup harian `maxResponseMs`/`p95ResponseMs`, pembersihan log mentah (`LOG_RETENTION_HOURS`, default 72 jam), dan auto-cleanup screenshot melewati `SCREENSHOT_RETENTION_DAYS` (`14` atau `30` hari).
 
-2. Pasang dependency dan hasilkan Prisma Client.
+## Healthcheck
 
-   ```powershell
-   npm install
-   npm run prisma:generate
-   ```
+- `GET /api/health/live` — Liveness proses Express (`200 OK`).
+- `GET /api/health/ready` — Readiness koneksi PostgreSQL (`SELECT 1`, `200 OK` / `503 Service Unavailable`).
 
-3. Buat seluruh tabel dari schema Prisma.
-
-   ```powershell
-   npm run prisma:migrate -- --name init
-   ```
-
-4. Jalankan API.
-
-   ```powershell
-   npm run dev
-   ```
-
-API mendengarkan pada `http://127.0.0.1:3001` secara default.
-
-## Pemeriksaan kesehatan
+## Pengujian (Tanpa Membutuhkan DB Aktif)
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:3001/api/health/live
-Invoke-RestMethod http://127.0.0.1:3001/api/health/ready
-```
-
-`/api/health/live` hanya membuktikan proses Express berjalan:
-
-```json
-{ "service": "monitoring-api", "status": "ok" }
-```
-
-`/api/health/ready` memeriksa PostgreSQL (`SELECT 1`) dan Redis (`PING`) secara nyata. Saat keduanya aktif, responsnya HTTP 200 dengan `database` dan `redis` bernilai `ok`. Jika salah satu belum berjalan, endpoint merespons HTTP 503 serta menandai hanya dependensi yang gagal sebagai `error`.
-
-## Validasi tanpa layanan lokal
-
-```powershell
+npx prisma validate --schema prisma/schema.prisma
 npm test
-npm run prisma:validate
 ```
-
-Test unit tidak membutuhkan PostgreSQL atau Redis aktif. Migrasi dan `/api/health/ready` baru membutuhkan kedua layanan tersebut.
