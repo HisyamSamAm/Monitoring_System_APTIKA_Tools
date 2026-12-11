@@ -1,48 +1,59 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
+const prisma = require("../db/prisma");
+const { authenticateToken, authenticateBotOrUser } = require("../middlewares/auth");
+const { authorizeRoles, requireDepartmentScope } = require("../middlewares/rbac");
+const {
+  parseIntId,
+  getAllApplications,
+  createApplication,
+  updateApplication,
+  deleteApplication,
+} = require("../controllers/application.controller");
 
-const prisma = require('../db/prisma');
+const getAppDepartmentId = async (req) => {
+  const id = parseIntId(req.params.id);
+  if (!id) return null;
+  const app = await prisma.application.findUnique({
+    where: { id },
+    select: { departmentId: true },
+  });
+  return app?.departmentId ?? null;
+};
 
-const { 
-  getAllApplications, 
-  createApplication, 
-  updateApplication, 
-  deleteApplication 
-} = require('../controllers/application.controller');
-
-// ==========================================
-// ENDPOINT KHUSUS BOT WHATSAPP
-// ==========================================
-router.get('/status-bot', async (req, res) => {
+// Endpoint khusus Bot WhatsApp (dilindungi x-bot-api-key atau JWT)
+router.get("/status-bot", authenticateBotOrUser, async (_req, res, next) => {
   try {
-    console.log("Mencoba mengambil data aplikasi untuk bot...");
-    
     const apps = await prisma.application.findMany({
-      select: {
-        name: true,  
-        url: true,   
-        status: true
-      }
+      where: { isActive: true },
+      select: { name: true, url: true, status: true },
+      orderBy: { name: "asc" },
     });
-    
-    console.log(`Berhasil mengambil ${apps.length} data aplikasi!`);
-    res.json(apps);
-
+    return res.json(apps);
   } catch (error) {
-    console.error("❌ Gagal mengambil data (Bot WA):", error.message);
-    res.status(500).json({ 
-        error: "Terjadi kesalahan pada server", 
-        pesan_asli: error.message 
-    });
+    return next(error);
   }
 });
 
-// ==========================================
-// Definisi Endpoint CRUD Aplikasi
-// ==========================================
-router.get('/', getAllApplications);
-router.post('/', createApplication);
-router.put('/:id', updateApplication);
-router.delete('/:id', deleteApplication);
+router.get("/", authenticateToken, getAllApplications);
+router.post(
+  "/",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin_opd", "operator"),
+  createApplication
+);
+router.put(
+  "/:id",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin_opd", "operator"),
+  requireDepartmentScope(getAppDepartmentId),
+  updateApplication
+);
+router.delete(
+  "/:id",
+  authenticateToken,
+  authorizeRoles("super_admin"),
+  deleteApplication
+);
 
 module.exports = router;

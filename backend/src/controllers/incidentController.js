@@ -1,121 +1,161 @@
-const prisma = require('../db/prisma');
+const prisma = require("../db/prisma");
 
-// Mengambil seluruh daftar insiden
-exports.getIncidents = async (req, res) => {
+function parseIntId(raw) {
+  const n = Number.parseInt(String(raw), 10);
+  return Number.isInteger(n) && n > 0 && String(n) === String(raw).trim() ? n : null;
+}
+
+function formatDurationMinutes(startedAt, endedAt) {
+  const diffMs = Math.max(0, endedAt.getTime() - startedAt.getTime());
+  const mins = Math.max(1, Math.round(diffMs / 60000));
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} jam ${m} mnt` : `${h} jam`;
+  }
+  return `${mins} mnt`;
+}
+
+function formatIncidentResponse(inc) {
+  const rawStatus = String(inc.status || "open").toLowerCase();
+  const normalizedStatus = rawStatus === "active" ? "open" : rawStatus === "selesai" ? "resolved" : rawStatus;
+  const serviceStatus = normalizedStatus === "resolved" ? "ACTIVE" : "INACTIVE";
+  return {
+    ...inc,
+    status: normalizedStatus,
+    serviceStatus,
+  };
+}
+
+exports.getIncidents = async (_req, res, next) => {
   try {
     const incidents = await prisma.incident.findMany({
-      include: { application: true },
-      orderBy: { createdAt: 'desc' }
+      include: { application: { include: { department: true } } },
+      orderBy: { createdAt: "desc" },
     });
-    res.json(incidents);
+    return res.json(incidents.map(formatIncidentResponse));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return next(error);
   }
 };
 
-// Mengambil detail insiden berdasarkan ID
-exports.getIncidentById = async (req, res) => {
+exports.getIncidentById = async (req, res, next) => {
   try {
-    const { id } = req.params;
+    const id = parseIntId(req.params.id);
+    if (!id) return res.status(400).json({ message: "ID status tidak valid." });
+
     const incident = await prisma.incident.findUnique({
       where: { id },
-      include: { application: true }
+      include: { application: { include: { department: true } } },
     });
-    if (!incident) return res.status(404).json({ message: "Insiden tidak ditemukan" });
-    res.json(incident);
+    if (!incident) return res.status(404).json({ message: "Data status tidak ditemukan." });
+    return res.json(formatIncidentResponse(incident));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return next(error);
   }
 };
 
-// Membuat laporan insiden baru (POST /api/incidents)
-exports.createIncident = async (req, res) => {
+exports.createIncident = async (req, res, next) => {
   try {
-    const { appId, ticketNumber, opdName, severity, startedAt, duration, rootCause, initialNote } = req.body;
-    const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
-    
-    const timeline = initialNote 
-      ? [{ time: nowStr, note: initialNote }] 
-      : [{ time: nowStr, note: "Insiden terdeteksi oleh sistem monitoring." }];
+    const applicationId = parseIntId(req.body?.applicationId);
+    if (!applicationId) {
+      return res.status(400).json({ message: "applicationId wajib berupa angka valid." });
+    }
+
+    const app = await prisma.application.findUnique({
+      where: { id: applicationId },
+      include: { department: true },
+    });
+    if (!app) return res.status(404).json({ message: "Aplikasi tidak ditemukan." });
+
+    if (req.user?.roleKey === "admin_opd" && Number(req.user.departmentId) !== Number(app.departmentId)) {
+      return res.status(403).json({ message: "Admin OPD hanya dapat mencatat status pada OPD miliknya." });
+    }
+
+    const now = new Date();
+    const nowStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
+    const initialNote = req.body?.initialNote ? String(req.body.initialNote).trim() : null;
+    const timeline = [
+      {
+        time: nowStr,
+        note: initialNote || "Status Non-Aktif dicatat oleh sistem monitoring.",
+      },
+    ];
 
     const newIncident = await prisma.incident.create({
       data: {
-        ticketNumber,
-        appId,
-        opdName,
-        severity: severity || "critical",
-        status: "active",
-        startedAt: startedAt || nowStr,
-        duration: duration || "0m",
-        rootCause,
-        timeline
-      }
+        ticketNumber: req.body?.ticketNumber || undefined,
+        applicationId,
+        opdName: req.body?.opdName || app.department?.name || null,
+        severity: String(req.body?.severity || "CRITICAL").toUpperCase(),
+        status: "open",
+        startedAt: now.toISOString(),
+        duration: req.body?.duration || "Berlangsung",
+        rootCause: req.body?.rootCause || null,
+        cause: req.body?.cause || req.body?.rootCause || null,
+        timeline,
+      },
+      include: { application: { include: { department: true } } },
     });
-    res.status(201).json(newIncident);
+
+    return res.status(201).json(formatIncidentResponse(newIncident));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return next(error);
   }
 };
 
-// Memperbarui status / menambah catatan penanganan (PUT /api/incidents/:id/status)
-exports.updateIncidentStatus = async (req, res) => {
+exports.updateIncidentStatus = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const { status, note } = req.body;
+    const id = parseIntId(req.params.id);
+    if (!id) return res.status(400).json({ message: "ID status tidak valid." });
 
-    const incident = await prisma.incident.findUnique({ where: { id } });
-    if (!incident) return res.status(404).json({ message: "Insiden tidak ditemukan" });
+    const allowedStatuses = new Set(["open", "investigating", "resolved", "suppressed", "active"]);
+    const rawStatus = req.body?.status ? String(req.body.status).toLowerCase() : null;
+    if (rawStatus && !allowedStatuses.has(rawStatus)) {
+      return res.status(400).json({ message: "Nilai status tidak valid." });
+    }
 
-    const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
-    let updatedTimeline = [...incident.timeline];
+    const incident = await prisma.incident.findUnique({
+      where: { id },
+      include: { application: true },
+    });
+    if (!incident) return res.status(404).json({ message: "Data status tidak ditemukan." });
+
+    const nextStatus = rawStatus === "active" ? "open" : rawStatus || incident.status;
+    const note = req.body?.note ? String(req.body.note).trim() : "";
+    const now = new Date();
+    const nowStr = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
+    const updatedTimeline = Array.isArray(incident.timeline) ? [...incident.timeline] : [];
 
     if (note) {
       updatedTimeline.push({ time: nowStr, note });
-    } else if (status === "resolved" && incident.status !== "resolved") {
-      updatedTimeline.push({ time: nowStr, note: "Insiden diselesaikan oleh operator." });
+    } else if (nextStatus === "resolved" && incident.status !== "resolved") {
+      updatedTimeline.push({ time: nowStr, note: "Layanan ditandai kembali Aktif oleh operator." });
+    }
+
+    const updateData = {
+      status: nextStatus,
+      timeline: updatedTimeline,
+    };
+
+    if (nextStatus === "resolved") {
+      updateData.resolvedAt = now;
+      updateData.duration = formatDurationMinutes(new Date(incident.createdAt || now), now);
+    } else if (nextStatus === "suppressed") {
+      updateData.isSuppressed = true;
     }
 
     const updated = await prisma.incident.update({
       where: { id },
-      data: {
-        status: status || incident.status,
-        timeline: updatedTimeline,
-        duration: status === "resolved" ? "Selesai" : incident.duration
-      }
+      data: updateData,
+      include: { application: { include: { department: true } } },
     });
 
-    res.json(updated);
+    return res.json(formatIncidentResponse(updated));
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    return next(error);
   }
 };
 
-// Membuat laporan insiden baru (POST /api/incidents)
-exports.createIncident = async (req, res) => {
-  try {
-    // Ubah appId menjadi applicationId agar sesuai dengan input
-    const { applicationId, ticketNumber, opdName, severity, startedAt, duration, rootCause, initialNote } = req.body;
-    const nowStr = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) + " WIB";
-    
-    const timeline = initialNote 
-      ? [{ time: nowStr, note: initialNote }] 
-      : [{ time: nowStr, note: "Insiden terdeteksi oleh sistem monitoring." }];
-
-    const newIncident = await prisma.incident.create({
-      data: {
-        ticketNumber,
-        applicationId: Number(applicationId), // Hubungkan menggunakan applicationId
-        opdName,
-        severity: severity || "critical",
-        status: "active",
-        startedAt: startedAt || nowStr,
-        duration: duration || "0m",
-        rootCause,
-        timeline
-      }
-    });
-    res.status(201).json(newIncident);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-};
+exports.parseIntId = parseIntId;
+exports.formatIncidentResponse = formatIncidentResponse;

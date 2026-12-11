@@ -1,17 +1,40 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const { 
-  getIncidents, 
-  getIncidentById, 
-  createIncident, 
-  updateIncidentStatus 
-} = require('../controllers/incidentController');
-const { authenticateToken } = require('../middlewares/auth');
+const prisma = require("../db/prisma");
+const { authenticateToken } = require("../middlewares/auth");
+const { authorizeRoles, requireDepartmentScope } = require("../middlewares/rbac");
+const {
+  parseIntId,
+  getIncidents,
+  getIncidentById,
+  createIncident,
+  updateIncidentStatus,
+} = require("../controllers/incidentController");
 
-// Hapus authenticateToken-nya dulu buat testing
-router.get('/', getIncidents);
-router.get('/:id', getIncidentById);
-router.post('/', createIncident);
-router.put('/:id/status', updateIncidentStatus);
+const getIncidentDepartmentId = async (req) => {
+  const id = parseIntId(req.params.id);
+  if (!id) return null;
+  const incident = await prisma.incident.findUnique({
+    where: { id },
+    include: { application: { select: { departmentId: true } } },
+  });
+  return incident?.application?.departmentId ?? null;
+};
+
+router.get("/", authenticateToken, getIncidents);
+router.get("/:id", authenticateToken, getIncidentById);
+router.post(
+  "/",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin_opd", "operator"),
+  createIncident
+);
+router.put(
+  "/:id/status",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin_opd", "operator"),
+  requireDepartmentScope(getIncidentDepartmentId),
+  updateIncidentStatus
+);
 
 module.exports = router;

@@ -1,57 +1,79 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const prisma = require('../db/prisma');
+const prisma = require("../db/prisma");
+const { authenticateToken } = require("../middlewares/auth");
+const { authorizeRoles } = require("../middlewares/rbac");
 
-// GET /api/notifications - Ambil daftar notifikasi (Include data Incident)
-router.get('/', async (req, res) => {
+// GET /api/notifications
+router.get("/", authenticateToken, async (_req, res, next) => {
   try {
     const notifs = await prisma.notification.findMany({
-      include: { incident: true }, // Menarik relasi tabel Incident
-      orderBy: { createdAt: 'desc' },
-      take: 200 // Batasi 200 notifikasi terbaru agar tidak berat
+      include: {
+        incident: {
+          include: {
+            application: { include: { department: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 200,
     });
 
-    // Format ulang agar sesuai dengan yang diharapkan Frontend
-    const formatted = notifs.map(n => ({
+    const formatted = notifs.map((n) => ({
       id: String(n.id),
-      title: n.incident ? `${n.incident.appName}` : "Sistem Monitoring",
+      title: n.incident?.application?.name || "Sistem Monitoring APTIKA",
+      opdCode: n.incident?.application?.department?.code || "",
       message: n.message,
-      severity: n.incident?.severity || "info",
+      severity: String(n.incident?.severity || "info").toLowerCase(),
       isRead: n.isRead,
-      timestamp: new Date(n.createdAt).toLocaleString("id-ID", {
-        day: "numeric", month: "short", year: "numeric", 
-        hour: "2-digit", minute: "2-digit"
-      }) + " WIB",
-      targetUrl: "incidents" // Arahkan ke tab insiden jika diklik
+      timestamp:
+        new Date(n.createdAt).toLocaleString("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }) + " WIB",
+      targetUrl: "incidents",
     }));
 
-    res.json(formatted);
+    return res.json(formatted);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return next(err);
   }
 });
 
-// PATCH /api/notifications/:id/read - Tandai dibaca
-router.patch('/:id/read', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    if (id === 'all') {
-      await prisma.notification.updateMany({
-        where: { isRead: false },
-        data: { isRead: true }
-      });
-    } else {
-      await prisma.notification.update({
-        where: { id: parseInt(id) },
-        data: { isRead: true }
-      });
+// PATCH /api/notifications/:id/read
+router.patch(
+  "/:id/read",
+  authenticateToken,
+  authorizeRoles("super_admin", "admin_opd", "operator"),
+  async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      if (id === "all") {
+        await prisma.notification.updateMany({
+          where: { isRead: false },
+          data: { isRead: true },
+        });
+      } else {
+        const numericId = Number.parseInt(id, 10);
+        if (!Number.isInteger(numericId) || numericId <= 0) {
+          return res.status(400).json({ message: "ID notifikasi tidak valid." });
+        }
+        await prisma.notification.update({
+          where: { id: numericId },
+          data: { isRead: true },
+        });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      if (err?.code === "P2025") {
+        return res.status(404).json({ message: "Notifikasi tidak ditemukan." });
+      }
+      return next(err);
     }
-    
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
   }
-});
+);
 
 module.exports = router;

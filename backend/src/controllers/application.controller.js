@@ -1,94 +1,162 @@
-const prisma = require('../db/prisma');
+const prisma = require("../db/prisma");
+const { assertSafeTargetUrl } = require("../security/urlGuard");
 
-// GET ALL
-const getAllApplications = async (req, res) => {
+function parseIntId(raw) {
+  const n = Number.parseInt(String(raw), 10);
+  return Number.isInteger(n) && n > 0 && String(n) === String(raw).trim() ? n : null;
+}
+
+async function resolveDepartmentId(req) {
+  if (req.user?.roleKey === "admin_opd") {
+    return req.user.departmentId ? Number(req.user.departmentId) : null;
+  }
+
+  const rawDeptId = req.body?.departmentId;
+  if (rawDeptId !== undefined && rawDeptId !== null && rawDeptId !== "") {
+    const parsed = parseIntId(rawDeptId);
+    if (!parsed) return { error: "departmentId tidak valid." };
+    return parsed;
+  }
+
+  const rawCode = String(req.body?.departmentCode || "").trim().toLowerCase();
+  if (rawCode) {
+    let dept = await prisma.department.findFirst({
+      where: { code: { equals: rawCode, mode: "insensitive" } },
+    });
+    if (!dept) {
+      const deptName = String(req.body?.departmentName || rawCode.toUpperCase()).trim();
+      dept = await prisma.department.create({
+        data: { code: rawCode, name: deptName },
+      });
+    }
+    return dept.id;
+  }
+
+  return { error: "Perangkat Daerah (departmentId atau departmentCode) wajib dipilih." };
+}
+
+const getAllApplications = async (_req, res, next) => {
   try {
     const apps = await prisma.application.findMany({
-      include: { department: true }
+      include: { department: true },
+      orderBy: { name: "asc" },
     });
-    console.log("DEBUG - Berhasil menarik data:", apps.length, "aplikasi");
-    res.json({ success: true, data: apps });
+    return res.json({ success: true, data: apps });
   } catch (error) {
-    console.error("DEBUG - Error database:", error.message);
-    res.status(500).json({ success: false, message: error.message });
+    return next(error);
   }
 };
 
-// CREATE
-const createApplication = async (req, res) => {
+const createApplication = async (req, res, next) => {
   try {
-    const { name, url, departmentId, monitoringType } = req.body;
+    const name = String(req.body?.name || "").trim();
+    const url = String(req.body?.url || "").trim();
+    const monitoringType = String(req.body?.monitoringType || "HTTP").trim().toUpperCase();
 
-    let targetDepartmentId = departmentId ? parseInt(departmentId) : null;
+    if (!name || !url) {
+      return res.status(400).json({ success: false, message: "Nama aplikasi dan URL wajib diisi." });
+    }
 
-    // Jika departmentId tidak dikirim, cari department pertama atau buat default
-    if (!targetDepartmentId) {
-      let dept = await prisma.department.findFirst();
-      if (!dept) {
-        dept = await prisma.department.create({
-          data: { name: 'Diskominfo' }
-        });
-      }
-      targetDepartmentId = dept.id;
+    try {
+      await assertSafeTargetUrl(url);
+    } catch (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+
+    const resolved = await resolveDepartmentId(req);
+    if (!resolved || typeof resolved === "object") {
+      return res.status(400).json({
+        success: false,
+        message: resolved?.error || "Perangkat Daerah (OPD) tidak valid.",
+      });
     }
 
     const newApp = await prisma.application.create({
       data: {
         name,
         url,
-        monitoringType: monitoringType || 'HTTP',
-        departmentId: targetDepartmentId
-      }
+        monitoringType,
+        departmentId: resolved,
+        isActive: req.body?.isActive !== false,
+      },
+      include: { department: true },
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: 'Aplikasi berhasil ditambahkan.',
-      data: newApp
+      message: "Aplikasi berhasil ditambahkan.",
+      data: newApp,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return next(error);
   }
 };
 
-// UPDATE
-const updateApplication = async (req, res) => {
+const updateApplication = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const { name, url, departmentId, monitoringType } = req.body;
+    const id = parseIntId(req.params.id);
+    if (!id) {
+      return res.status(400).json({ success: false, message: "ID aplikasi tidak valid." });
+    }
+
+    const data = {};
+    if (req.body?.name !== undefined) data.name = String(req.body.name).trim();
+    if (req.body?.url !== undefined) {
+      const url = String(req.body.url).trim();
+      try {
+        await assertSafeTargetUrl(url);
+      } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
+      }
+      data.url = url;
+    }
+    if (req.body?.monitoringType !== undefined) {
+      data.monitoringType = String(req.body.monitoringType).trim().toUpperCase();
+    }
+    if (req.body?.isActive !== undefined) {
+      data.isActive = Boolean(req.body.isActive);
+    }
+    if (req.body?.departmentId !== undefined && req.user?.roleKey === "super_admin") {
+      const deptId = parseIntId(req.body.departmentId);
+      if (!deptId) return res.status(400).json({ success: false, message: "departmentId tidak valid." });
+      data.departmentId = deptId;
+    }
 
     const updatedApp = await prisma.application.update({
-      where: { id: parseInt(id) },
-      data: { 
-        name, 
-        url, 
-        departmentId: departmentId ? parseInt(departmentId) : undefined, 
-        monitoringType 
-      }
+      where: { id },
+      data,
+      include: { department: true },
     });
 
-    res.json({ success: true, message: 'Aplikasi berhasil diperbarui.', data: updatedApp });
+    return res.json({ success: true, message: "Aplikasi berhasil diperbarui.", data: updatedApp });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    if (error?.code === "P2025") {
+      return res.status(404).json({ success: false, message: "Aplikasi tidak ditemukan." });
+    }
+    return next(error);
   }
 };
 
-// DELETE
-const deleteApplication = async (req, res) => {
+const deleteApplication = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    await prisma.application.delete({
-      where: { id: parseInt(id) }
-    });
-    res.json({ success: true, message: 'Aplikasi berhasil dihapus.' });
+    const id = parseIntId(req.params.id);
+    if (!id) {
+      return res.status(400).json({ success: false, message: "ID aplikasi tidak valid." });
+    }
+    await prisma.application.delete({ where: { id } });
+    return res.json({ success: true, message: "Aplikasi berhasil dihapus." });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    if (error?.code === "P2025") {
+      return res.status(404).json({ success: false, message: "Aplikasi tidak ditemukan." });
+    }
+    return next(error);
   }
 };
 
-module.exports = { 
-  getAllApplications, 
-  createApplication, 
-  updateApplication, 
-  deleteApplication 
+module.exports = {
+  parseIntId,
+  getAllApplications,
+  createApplication,
+  updateApplication,
+  deleteApplication,
 };

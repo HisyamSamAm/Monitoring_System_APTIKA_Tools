@@ -1,84 +1,131 @@
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const prisma = require('../db/prisma');
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
+const prisma = require("../db/prisma");
+const { normalizeRoleKey, getJwtSecret } = require("../middlewares/auth");
 
-const login = async (req, res) => {
+function formatUserResponse(user) {
+  const roleName = user.role?.name || "PIMPINAN";
+  const roleKey = normalizeRoleKey(roleName);
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    roleId: user.roleId,
+    role: roleName,
+    roleKey,
+    departmentId: user.departmentId ?? null,
+    opdCode: user.department?.code ?? null,
+    opdName: user.department?.name ?? null,
+    department: user.department?.name ?? null,
+    isActive: user.isActive ?? true,
+  };
+}
+
+const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-    
-    // Cari user beserta relasi role dan department
-    const user = await prisma.user.findUnique({
-      where: { email },
-      include: {
-        role: true,
-        department: true
-      }
-    });
-    
-    if (!user || !(await bcrypt.compare(password, user.password))) {
-      return res.status(401).json({ message: 'Email atau password salah' });
+    const secret = getJwtSecret();
+    if (!secret) {
+      return res.status(500).json({ message: "Konfigurasi JWT_SECRET belum tersedia di server." });
     }
 
-    // Payload token mencakup ID, email, nama role, dan departmentId
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!email || !password) {
+      return res.status(400).json({ message: "Email dan password wajib diisi." });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: { role: true, department: true },
+    });
+
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ message: "Email atau password salah." });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({ message: "Akun Anda berstatus nonaktif. Hubungi Super Admin." });
+    }
+
+    const profile = formatUserResponse(user);
     const token = jwt.sign(
-      { 
-        id: user.id, 
-        email: user.email, 
-        role: user.role.name,
-        departmentId: user.departmentId 
+      {
+        id: profile.id,
+        email: profile.email,
+        roleId: profile.roleId,
+        role: profile.role,
+        roleKey: profile.roleKey,
+        departmentId: profile.departmentId,
+        opdCode: profile.opdCode,
       },
-      process.env.JWT_SECRET,
-      { expiresIn: '1d' }
+      secret,
+      { algorithm: "HS256", expiresIn: "1d" }
     );
 
+    await prisma.user
+      .update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
+      .catch(() => {});
+
     return res.status(200).json({
-      message: 'Login berhasil',
+      message: "Login berhasil",
       token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role.name,
-        department: user.department ? user.department.name : null
-      }
+      user: profile,
     });
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    return next(error);
   }
 };
 
-const register = async (req, res) => {
+const me = async (req, res, next) => {
   try {
-    const { name, email, password, roleId, departmentId } = req.body;
-    
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await prisma.user.findUnique({
+      where: { id: Number(req.user.id) },
+      include: { role: true, department: true },
+    });
+    if (!user || user.isActive === false) {
+      return res.status(401).json({ message: "Sesi pengguna tidak lagi aktif." });
+    }
+    return res.status(200).json({ user: formatUserResponse(user) });
+  } catch (error) {
+    return next(error);
+  }
+};
 
+const register = async (req, res, next) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    const roleId = Number.parseInt(req.body?.roleId, 10);
+    const departmentId = req.body?.departmentId ? Number.parseInt(req.body.departmentId, 10) : null;
+
+    if (!name || !email || password.length < 8 || Number.isNaN(roleId)) {
+      return res.status(400).json({ message: "Nama, email, roleId, dan password (minimal 8 karakter) wajib diisi." });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
     const newUser = await prisma.user.create({
       data: {
         name,
         email,
         password: hashedPassword,
         roleId,
-        departmentId: departmentId || null
+        departmentId,
+        isActive: true,
       },
-      include: {
-        role: true,
-        department: true
-      }
+      include: { role: true, department: true },
     });
 
     return res.status(201).json({
-      message: 'Registrasi user berhasil',
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role.name
-      }
+      message: "Registrasi user berhasil",
+      user: formatUserResponse(newUser),
     });
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    if (error?.code === "P2002") {
+      return res.status(409).json({ message: "Email sudah terdaftar." });
+    }
+    return next(error);
   }
 };
 
-module.exports = { login, register };
+module.exports = { login, me, register, formatUserResponse };

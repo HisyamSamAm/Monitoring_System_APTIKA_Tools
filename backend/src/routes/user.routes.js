@@ -1,65 +1,183 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const bcrypt = require('bcryptjs');
-const prisma = require('../db/prisma');
+const bcrypt = require("bcryptjs");
+const prisma = require("../db/prisma");
+const { authenticateToken, normalizeRoleKey } = require("../middlewares/auth");
+const { authorizeRoles } = require("../middlewares/rbac");
 
-// GET /api/users - Mengambil daftar pengguna
-router.get('/', async (req, res) => {
+const ROLE_KEY_TO_DB_NAME = {
+  super_admin: "ADMIN",
+  admin: "ADMIN",
+  admin_opd: "ADMIN_OPD",
+  operator_opd: "ADMIN_OPD",
+  operator: "OPERATOR",
+  executive: "PIMPINAN",
+  pimpinan: "PIMPINAN",
+};
+
+const ROLE_LABELS = {
+  super_admin: "Super Admin APTIKA",
+  admin_opd: "Admin Perangkat Daerah",
+  operator: "Operator Monitoring",
+  executive: "Eksekutif Viewer",
+};
+
+function formatUserRow(u) {
+  const roleKey = normalizeRoleKey(u.role?.name);
+  return {
+    id: String(u.id),
+    name: u.name,
+    email: u.email,
+    username: u.email.split("@")[0],
+    role: roleKey,
+    roleId: u.roleId,
+    roleName: u.role?.name || "PIMPINAN",
+    roleLabel: ROLE_LABELS[roleKey] || u.role?.name || "Eksekutif Viewer",
+    departmentId: u.departmentId ?? null,
+    opdCode: u.department?.code || "",
+    opdName: u.department?.name || "Seluruh OPD",
+    isActive: u.isActive ?? true,
+    lastLogin: u.lastLoginAt
+      ? new Date(u.lastLoginAt).toLocaleString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }) + " WIB"
+      : "Belum pernah login",
+  };
+}
+
+router.use(authenticateToken, authorizeRoles("super_admin"));
+
+// GET /api/users
+router.get("/", async (_req, res, next) => {
   try {
     const users = await prisma.user.findMany({
-      include: { role: true, department: true }
+      include: { role: true, department: true },
+      orderBy: { id: "asc" },
     });
-    
-    const formatted = users.map(u => ({
-      id: String(u.id),
-      name: u.name,
-      email: u.email,
-      username: u.username || u.email.split("@")[0],
-      role: u.role?.key || "operator",
-      roleLabel: u.role?.name || "Operator",
-      opdCode: u.department?.code || "",
-      opdName: u.department?.name || "",
-      isActive: u.isActive ?? true,
-      lastLoginAt: u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString("id-ID") : "-",
-      createdAt: new Date(u.createdAt).toLocaleDateString("id-ID"),
-    }));
-
-    res.json(formatted);
+    return res.json(users.map(formatUserRow));
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return next(err);
   }
 });
 
-// POST /api/users - Registrasi / Tambah pengguna baru
-router.post('/', async (req, res) => {
+// POST /api/users
+router.post("/", async (req, res, next) => {
   try {
-    const { name, email, password, role } = req.body;
-    
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      return res.status(400).json({ message: "Email sudah terdaftar di sistem." });
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    const rawRole = String(req.body?.role || "operator").trim().toLowerCase();
+
+    if (!name || !email || !email.includes("@")) {
+      return res.status(400).json({ message: "Nama dan email valid wajib diisi." });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ message: "Password wajib diisi minimal 8 karakter." });
     }
 
-    const hashedPassword = await bcrypt.hash(password || 'admin123', 10);
-    const targetRole = role || "operator";
+    const dbRoleName = ROLE_KEY_TO_DB_NAME[rawRole];
+    if (!dbRoleName) {
+      return res.status(400).json({ message: "Role tidak dikenal." });
+    }
 
-    const newUser = await prisma.user.create({
+    const existing = await prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      return res.status(409).json({ message: "Email sudah terdaftar." });
+    }
+
+    let departmentId = req.body?.departmentId ? Number.parseInt(req.body.departmentId, 10) : null;
+    if (!departmentId && req.body?.opdCode) {
+      const dept = await prisma.department.findFirst({
+        where: { code: { equals: String(req.body.opdCode).trim(), mode: "insensitive" } },
+      });
+      if (dept) departmentId = dept.id;
+    }
+
+    const roleRow = await prisma.role.upsert({
+      where: { name: dbRoleName },
+      update: {},
+      create: { name: dbRoleName, description: ROLE_LABELS[normalizeRoleKey(dbRoleName)] || dbRoleName },
+    });
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const created = await prisma.user.create({
       data: {
         name,
         email,
         password: hashedPassword,
-        role: {
-          connectOrCreate: {
-            where: { name: targetRole },
-            create: { name: targetRole } // Otomatis membuat data role jika belum ada
-          }
-        }
+        roleId: roleRow.id,
+        departmentId,
+        isActive: req.body?.isActive !== false,
       },
+      include: { role: true, department: true },
     });
 
-    res.status(201).json({ success: true, id: newUser.id, message: "Akun berhasil dibuat" });
+    return res.status(201).json(formatUserRow(created));
   } catch (err) {
-    res.status(400).json({ message: err.message || "Gagal membuat pengguna" });
+    return next(err);
+  }
+});
+
+// PATCH /api/users/:id
+router.patch("/:id", async (req, res, next) => {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ message: "ID user tidak valid." });
+    }
+
+    const data = {};
+    if (req.body?.name !== undefined) data.name = String(req.body.name).trim();
+    if (req.body?.isActive !== undefined) data.isActive = Boolean(req.body.isActive);
+
+    if (req.body?.password !== undefined && String(req.body.password).length > 0) {
+      if (String(req.body.password).length < 8) {
+        return res.status(400).json({ message: "Password baru minimal 8 karakter." });
+      }
+      data.password = await bcrypt.hash(String(req.body.password), 10);
+    }
+
+    if (req.body?.role !== undefined) {
+      const dbRoleName = ROLE_KEY_TO_DB_NAME[String(req.body.role).trim().toLowerCase()];
+      if (!dbRoleName) return res.status(400).json({ message: "Role tidak dikenal." });
+      const roleRow = await prisma.role.upsert({
+        where: { name: dbRoleName },
+        update: {},
+        create: { name: dbRoleName, description: ROLE_LABELS[normalizeRoleKey(dbRoleName)] || dbRoleName },
+      });
+      data.roleId = roleRow.id;
+    }
+
+    if (req.body?.departmentId !== undefined) {
+      data.departmentId = req.body.departmentId ? Number.parseInt(req.body.departmentId, 10) : null;
+    } else if (req.body?.opdCode !== undefined) {
+      const code = String(req.body.opdCode || "").trim();
+      if (!code) {
+        data.departmentId = null;
+      } else {
+        const dept = await prisma.department.findFirst({
+          where: { code: { equals: code, mode: "insensitive" } },
+        });
+        data.departmentId = dept ? dept.id : null;
+      }
+    }
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data,
+      include: { role: true, department: true },
+    });
+
+    return res.json(formatUserRow(updated));
+  } catch (err) {
+    if (err?.code === "P2025") {
+      return res.status(404).json({ message: "Pengguna tidak ditemukan." });
+    }
+    return next(err);
   }
 });
 
