@@ -1,22 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { Bell, CheckCircle2, RefreshCcw, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { apiFetch } from "@/lib/api-client";
+import { useMonitoringData } from "@/lib/monitoring-store";
 
-interface NotificationItem {
-  id: string;
-  title?: string;
-  message?: string;
-  severity?: "critical" | "warning" | "info" | "success";
-  isRead: boolean;
-  timestamp?: string;
-  targetUrl?: string;
-}
-
-const SEVERITY_DOT = {
+const SEVERITY_DOT: Record<string, string> = {
   critical: "bg-status-offline",
   warning: "bg-status-warning",
   success: "bg-status-online",
@@ -24,40 +14,16 @@ const SEVERITY_DOT = {
 };
 
 export function NotificationsView() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  
-  // UX State: Membatasi jumlah yang dirender di awal agar tidak lag
-  const [visibleCount, setVisibleCount] = useState(15); 
-
-  const fetchNotifications = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const data = await apiFetch<NotificationItem[]>("/api/notifications");
-      setNotifications(Array.isArray(data) ? data : []);
-    } catch (err) {
-      console.error("Gagal mengambil notifikasi:", err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchNotifications();
-  }, [fetchNotifications]);
+  const { notifications, unreadCount, isLoading, refreshAll, markNotificationRead } = useMonitoringData();
+  const [visibleCount, setVisibleCount] = useState(15);
 
   const markAsRead = async (id: string) => {
     try {
-      await apiFetch(`/api/notifications/${id}/read`, {
-        method: "PATCH",
-      });
-      fetchNotifications();
+      await markNotificationRead(id);
     } catch (err) {
       console.error("Gagal menandai dibaca:", err);
     }
   };
-
-  const unreadCount = notifications.filter((n) => !n?.isRead).length;
   
   // Potong array notifikasi sesuai jumlah yang ingin ditampilkan
   const visibleNotifications = notifications.slice(0, visibleCount);
@@ -85,8 +51,8 @@ export function NotificationsView() {
           <button
             type="button"
             onClick={() => {
-              setVisibleCount(15); // Reset kembali ke 15 saat di-refresh
-              fetchNotifications();
+              setVisibleCount(15);
+              refreshAll();
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border bg-canvas text-ink/70 font-semibold rounded-lg hover:bg-border transition text-xs"
           >
@@ -107,7 +73,7 @@ export function NotificationsView() {
           
           {/* Container Scroll Internal (Max Height 600px) */}
           <div className="divide-y divide-border/60 max-h-[600px] overflow-y-auto">
-            {visibleNotifications.map((n) => {
+            {visibleNotifications.map((n, idx) => {
               const safeSeverity = n?.severity && SEVERITY_DOT[n.severity] ? n.severity : "info";
               
               // 1. Ambil judul dasar
@@ -122,7 +88,7 @@ export function NotificationsView() {
 
               return (
                 <div
-                  key={n?.id || Math.random().toString()}
+                  key={n?.id ? String(n.id) : `notif-${idx}`}
                   className={cn(
                     "p-4 flex items-start justify-between gap-4 transition-colors",
                     !n?.isRead ? "bg-brand-soft/20" : "hover:bg-canvas/40"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useMemo } from "react";
 import {
   LayoutDashboard,
   Server,
@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import { SidebarBadge, type SidebarBadgeVariant } from "@/components/ui/SidebarBadge";
 import { useAuth } from "@/lib/auth-context";
-import { apiFetch } from "@/lib/api-client";
+import { useMonitoringData } from "@/lib/monitoring-store";
 
 export type NavTabId =
   | "dashboard"
@@ -67,64 +67,25 @@ export function MonitoringSidebar({
   unreadNotifCount = 0,
 }: MonitoringSidebarProps) {
   const { user, isSuperAdmin } = useAuth();
-  
-  const [totalAppsCount, setTotalAppsCount] = useState<number | null>(null);
-  const [activeIncidentCount, setActiveIncidentCount] = useState<number>(0);
-  const [sslWarningCount, setSslWarningCount] = useState<number>(0);
+  const { applications, statusEvents, opdCount, unreadCount: storeUnreadCount, isLoading } = useMonitoringData();
+  const effectiveUnreadCount = unreadNotifCount || storeUnreadCount;
 
-  const fetchAppCount = async () => {
-    try {
-      const json = await apiFetch<any>("/api/applications");
-      const data = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
-      
-      setTotalAppsCount(data.length);
-
-      const sslWarnings = data.filter((app: any) => {
+  const totalAppsCount = isLoading && applications.length === 0 ? null : applications.length;
+  const sslWarningCount = useMemo(
+    () =>
+      applications.filter((app: any) => {
         if (!app.url || !app.sslValidTo) return false;
         const validToDate = new Date(app.sslValidTo);
         const daysLeft = Math.ceil((validToDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
         return daysLeft <= 30;
-      }).length;
-      
-      setSslWarningCount(sslWarnings);
-    } catch (error) {
-      console.error("Gagal mengambil data aplikasi untuk sidebar:", error);
-    }
-  };
+      }).length,
+    [applications]
+  );
 
-  const fetchIncidentCount = async () => {
-    try {
-      const json = await apiFetch<any>("/api/incidents");
-      const data = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
-      
-      const activeCount = data.filter((inc: any) => inc.status !== "resolved").length;
-      setActiveIncidentCount(activeCount);
-    } catch (error) {
-      console.error("Gagal mengambil jumlah insiden untuk sidebar:", error);
-    }
-  };
-
-  useEffect(() => {
-    fetchAppCount();
-    fetchIncidentCount();
-    
-    const interval = setInterval(() => {
-      fetchAppCount();
-      fetchIncidentCount();
-    }, 30000);
-
-    const handleAppChange = () => fetchAppCount();
-    const handleIncidentChange = () => fetchIncidentCount();
-    
-    window.addEventListener("appDataChanged", handleAppChange);
-    window.addEventListener("incidentDataChanged", handleIncidentChange);
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener("appDataChanged", handleAppChange);
-      window.removeEventListener("incidentDataChanged", handleIncidentChange);
-    };
-  }, []);
+  const activeIncidentCount = useMemo(
+    () => statusEvents.filter((inc: any) => inc.status !== "resolved" && inc.status !== "Selesai").length,
+    [statusEvents]
+  );
 
   const navGroups: NavGroup[] = [
     {
@@ -158,7 +119,7 @@ export function MonitoringSidebar({
     {
       title: "PERANGKAT DAERAH",
       items: [
-        { id: "opd", name: "Dashboard OPD", icon: Building2, badge: "8 OPD", badgeVariant: "blue" },
+        { id: "opd", name: "Dashboard OPD", icon: Building2, badge: opdCount > 0 ? `${opdCount} OPD` : undefined, badgeVariant: "blue" },
       ],
     },
     {
@@ -176,7 +137,7 @@ export function MonitoringSidebar({
           id: "notifikasi",
           name: "Notifikasi",
           icon: Bell,
-          badge: unreadNotifCount > 0 ? String(unreadNotifCount) : undefined,
+          badge: effectiveUnreadCount > 0 ? String(effectiveUnreadCount) : undefined,
           badgeVariant: "red",
         },
         ...(isSuperAdmin

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { AlertOctagon, AlertTriangle, CheckCircle2, Eye, Info } from "lucide-react";
 
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useMonitoringData } from "@/lib/monitoring-store";
 import {
   type IncidentItem,
   type IncidentSeverity,
@@ -40,78 +41,60 @@ type LiveIncident = IncidentItem & {
 
 type CatalogApplication = ScreenshotArchiveApplication & { id: string | number };
 
-// Custom Hook untuk menarik data insiden asli dari backend dengan struktur JSON yang benar
 function useLiveIncidents() {
-  const [incidents, setIncidents] = useState<LiveIncident[]>([]);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const { statusEvents, refreshAll } = useMonitoringData();
 
-  const fetchIncidents = async () => {
-    try {
-      const json = await apiFetch<any>("/api/incidents");
-      
-      // Ambil array data dengan aman berapapun bentuk bungkusannya
-      const data = Array.isArray(json) 
-        ? json 
-        : (Array.isArray(json.data) ? json.data : (json.incidents || []));
+  const incidents = useMemo<LiveIncident[]>(() => {
+    return statusEvents.map((inc: any) => {
+      const safeAppName = inc.application?.name || inc.appName || inc.name || `Aplikasi ID #${inc.applicationId || inc.id}`;
+      const safeOpdName = inc.application?.department?.name || inc.opdName || "Pemerintah Provinsi Jawa Barat";
+      const safeOpdCode = inc.application?.department?.code || inc.opdCode || "JBR";
 
-      const formattedData: LiveIncident[] = data.map((inc: any) => {
-        // Mengambil nama aplikasi langsung dari objek relasi 'application'
-        const safeAppName = inc.application?.name || inc.appName || inc.name || `Aplikasi ID #${inc.applicationId || inc.id}`;
-        
-        // Nama OPD (dapat disesuaikan jika relasi OPD sudah ada di backend)
-        const safeOpdName = inc.application?.department?.name || inc.opdName || "Pemerintah Provinsi Jawa Barat";
-        const safeOpdCode = inc.application?.department?.code || inc.opdCode || "JBR";
-
-        const rawDate = inc.createdAt || inc.startedAt || new Date().toISOString();
-        const formattedDate = new Date(rawDate).toLocaleString("id-ID", {
-          day: "2-digit", month: "short", year: "numeric", 
-          hour: "2-digit", minute: "2-digit"
+      const rawDate = inc.createdAt || inc.startedAt || new Date().toISOString();
+      const formattedDate =
+        new Date(rawDate).toLocaleString("id-ID", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
         }) + " WIB";
 
-        let sev = inc.severity ? inc.severity.toLowerCase() : "critical";
-        if (!["critical", "major", "minor", "info"].includes(sev)) {
-          sev = "critical";
-        }
+      let sev = inc.severity ? inc.severity.toLowerCase() : "critical";
+      if (!["critical", "major", "minor", "info"].includes(sev)) {
+        sev = "critical";
+      }
 
-        const applicationId = inc.applicationId ?? inc.application?.id ?? inc.appId;
-        return {
-          id: String(inc.id),
-          ticketNumber: inc.ticketNumber || `INC-2026-${String(inc.id).padStart(4, '0')}`,
-          title: inc.title || safeAppName,
-          appName: safeAppName,
-          opdName: safeOpdName,
-          opdCode: safeOpdCode,
-          severity: sev as IncidentSeverity,
-          status: (inc.status === "resolved" || inc.status === "Selesai") ? "resolved" : "open",
-          startedAt: formattedDate,
-          duration: (inc.status === "resolved" || inc.status === "Selesai") ? "Selesai" : "Sedang Berlangsung",
-          description: inc.cause || inc.description || `Laporan gangguan terdeteksi pada sistem ${safeAppName}.`,
-          assignedTo: inc.assignedTo || "-",
-          impact: inc.impact || "Berpotensi mengganggu pelayanan publik.",
-          timeline: inc.timeline && inc.timeline.length > 0 ? inc.timeline : [{ time: formattedDate, note: "Tiket insiden dibuat oleh sistem monitoring." }],
-          applicationId: applicationId == null ? undefined : String(applicationId),
-          screenshotArchiveUrl: getScreenshotArchiveUrl(inc.application),
-        };
-      });
+      const applicationId = inc.applicationId ?? inc.application?.id ?? inc.appId;
+      return {
+        id: String(inc.id),
+        ticketNumber: inc.ticketNumber || `INC-2026-${String(inc.id).padStart(4, "0")}`,
+        title: inc.title || safeAppName,
+        appName: safeAppName,
+        opdName: safeOpdName,
+        opdCode: safeOpdCode,
+        severity: sev as IncidentSeverity,
+        status: inc.status === "resolved" || inc.status === "Selesai" ? "resolved" : "open",
+        startedAt: formattedDate,
+        duration: inc.status === "resolved" || inc.status === "Selesai" ? "Selesai" : "Sedang Berlangsung",
+        description: inc.cause || inc.description || `Laporan gangguan terdeteksi pada sistem ${safeAppName}.`,
+        assignedTo: inc.assignedTo || "-",
+        impact: inc.impact || "Berpotensi mengganggu pelayanan publik.",
+        timeline:
+          inc.timeline && inc.timeline.length > 0
+            ? inc.timeline
+            : [{ time: formattedDate, note: "Status Non-Aktif dicatat oleh sistem monitoring." }],
+        applicationId: applicationId == null ? undefined : String(applicationId),
+        screenshotArchiveUrl: inc.screenshotUrl || getScreenshotArchiveUrl(inc.application),
+      };
+    });
+  }, [statusEvents]);
 
-      setIncidents(formattedData);
-    } catch (error) {
-      console.error("Gagal menarik data gangguan:", error);
-    }
-  };
-
-  useEffect(() => {
-    fetchIncidents();
-    const interval = setInterval(fetchIncidents, 30000); 
-    return () => clearInterval(interval);
-  }, [refreshTrigger]);
-
-  return { 
-    incidents, 
+  return {
+    incidents,
     refresh: () => {
-      setRefreshTrigger(prev => prev + 1);
-      window.dispatchEvent(new Event("incidentDataChanged"));
-    } 
+      refreshAll();
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { AddApplicationModal, type EditableApplication } from "@/components/dashboard/AddApplicationModal";
 import {
   Plus,
@@ -17,6 +17,7 @@ import {
 
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
+import { useMonitoringData } from "@/lib/monitoring-store";
 import { type ServiceStatus } from "@/lib/dashboard-data";
 import { cn } from "@/lib/utils";
 
@@ -48,86 +49,68 @@ const statusConfig: Record<ServiceStatus, { dot: string; bar: string }> = {
 };
 
 function useLiveUptimeServices() {
-  const [services, setServices] = useState<UptimeService[]>([]);
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const { applications, refreshAll } = useMonitoringData();
 
-  useEffect(() => {
-    const fetchApps = async () => {
-      try {
-        const json = await apiFetch<any>("/api/applications");
-        const data = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : [];
+  const services = useMemo<UptimeService[]>(() => {
+    return applications.map((app: any) => {
+      const statusRaw = app.status ? app.status.toUpperCase() : "ONLINE";
+      let statusStr: ServiceStatus = "online";
+      if (["WARNING", "DEGRADED"].includes(statusRaw)) statusStr = "warning";
+      if (["OFFLINE", "CRITICAL", "DOWN"].includes(statusRaw)) statusStr = "offline";
+      if (statusRaw === "MAINTENANCE") statusStr = "maintenance";
 
-        const mappedData: UptimeService[] = data.map((app: any) => {
-          const statusRaw = app.status ? app.status.toUpperCase() : "ONLINE";
-          let statusStr: ServiceStatus = "online";
-          if (["WARNING", "DEGRADED"].includes(statusRaw)) statusStr = "warning";
-          if (["OFFLINE", "CRITICAL", "DOWN"].includes(statusRaw)) statusStr = "offline";
-          if (statusRaw === "MAINTENANCE") statusStr = "maintenance";
+      const uptime =
+        app.uptimePercent != null
+          ? Number(app.uptimePercent)
+          : app.uptimePercentage != null
+            ? Number(app.uptimePercentage)
+            : null;
+      const currentLatency =
+        app.lastLatencyMs != null
+          ? Number(app.lastLatencyMs)
+          : app.latency != null
+            ? Number(app.latency)
+            : app.avgResponseMs != null
+              ? Number(app.avgResponseMs)
+              : null;
 
-          const uptime =
-            app.uptimePercent != null
-              ? Number(app.uptimePercent)
-              : app.uptimePercentage != null
-                ? Number(app.uptimePercentage)
-                : null;
-          const currentLatency =
-            app.lastLatencyMs != null
-              ? Number(app.lastLatencyMs)
-              : app.latency != null
-                ? Number(app.latency)
-                : app.avgResponseMs != null
-                  ? Number(app.avgResponseMs)
-                  : null;
-
-          let sslExpiryDays: number | null = null;
-          let sslStatus: "valid" | "expiring" | "expired" | "unknown" = "unknown";
-          if (app.sslValidTo) {
-            sslExpiryDays = Math.ceil((new Date(app.sslValidTo).getTime() - Date.now()) / 86400000);
-            sslStatus = sslExpiryDays < 0 ? "expired" : sslExpiryDays <= 30 ? "expiring" : "valid";
-          }
-
-          const history30d = Array.isArray(app.history30d) && app.history30d.length > 0
-            ? app.history30d
-            : [];
-
-          return {
-            id: String(app.id),
-            name: app.name || "Unknown App",
-            opdName: app.department?.name || "Pemprov Jabar",
-            opdCode: app.department?.code || "JBR",
-            url: app.url || "",
-            status: statusStr,
-            intervalSeconds: Number(app.intervalSeconds || 300),
-            slaTargetPercent: Number(app.slaTargetPercent ?? 99.5),
-            expectedKeyword: app.expectedKeyword ?? null,
-            followRedirects: app.followRedirects !== false,
-            isWafProtected: Boolean(app.isWafProtected),
-            lastCheckReason: app.lastCheckReason || "",
-            uptime30Days: uptime,
-            currentLatencyMs: currentLatency,
-            sslStatus,
-            sslExpiryDays,
-            history30d,
-          };
-        });
-
-        setServices(mappedData);
-      } catch (error) {
-        console.error("Gagal menarik data uptime aplikasi:", error);
+      let sslExpiryDays: number | null = null;
+      let sslStatus: "valid" | "expiring" | "expired" | "unknown" = "unknown";
+      if (app.sslValidTo) {
+        sslExpiryDays = Math.ceil((new Date(app.sslValidTo).getTime() - Date.now()) / 86400000);
+        sslStatus = sslExpiryDays < 0 ? "expired" : sslExpiryDays <= 30 ? "expiring" : "valid";
       }
-    };
 
-    fetchApps();
-    const interval = setInterval(fetchApps, 30000); 
-    return () => clearInterval(interval);
-  }, [refreshTrigger]); 
+      const history30d =
+        Array.isArray(app.history30d) && app.history30d.length > 0 ? app.history30d : [];
 
-  return { 
-    services, 
+      return {
+        id: String(app.id),
+        name: app.name || "Unknown App",
+        opdName: app.department?.name || "Pemprov Jabar",
+        opdCode: app.department?.code || "JBR",
+        url: app.url || "",
+        status: statusStr,
+        intervalSeconds: Number(app.intervalSeconds || 300),
+        slaTargetPercent: Number(app.slaTargetPercent ?? 99.5),
+        expectedKeyword: app.expectedKeyword ?? null,
+        followRedirects: app.followRedirects !== false,
+        isWafProtected: Boolean(app.isWafProtected),
+        lastCheckReason: app.lastCheckReason || "",
+        uptime30Days: uptime,
+        currentLatencyMs: currentLatency,
+        sslStatus,
+        sslExpiryDays,
+        history30d,
+      };
+    });
+  }, [applications]);
+
+  return {
+    services,
     refresh: () => {
-      setRefreshTrigger((prev) => prev + 1);
-      window.dispatchEvent(new Event("appDataChanged"));
-    } 
+      refreshAll();
+    },
   };
 }
 

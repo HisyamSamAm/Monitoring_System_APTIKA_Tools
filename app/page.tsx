@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { Activity } from "lucide-react";
-import { apiFetch } from "@/lib/api-client";
+import { MonitoringDataProvider, useMonitoringData } from "@/lib/monitoring-store";
 
 import { LoginModal } from "@/components/auth/LoginModal";
 import { DashboardIncidentList } from "@/components/dashboard/IncidentTable";
@@ -77,60 +77,28 @@ function PageHeader({ title, subtitle, icon: Icon, tag }: PageHeaderProps) {
 
 function DashboardContent() {
   const { user } = useAuth();
+  const { applications: applicationsData, unreadCount } = useMonitoringData();
   const [isSidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTabId>("dashboard");
 
-  // State untuk data aplikasi dinamis dari database
-  const [appMetrics, setAppMetrics] = useState([
-    { key: "total", label: "Total Aplikasi", value: "0", subtext: "Semua aplikasi terdaftar di Jabar", variant: "neutral" },
-    { key: "online", label: "Online / Normal", value: "0", subtext: "0% beroperasi normal", variant: "online" },
-    { key: "warning", label: "Warning / Degraded", value: "0", subtext: "Perlu penanganan teknis", variant: "warning" },
-    { key: "offline", label: "Offline / Kritis", value: "0", subtext: "0% layanan terhenti", variant: "offline" },
-    { key: "maintenance", label: "Maintenance", value: "0", subtext: "Tidak ada jadwal pemeliharaan", variant: "maintenance" },
-  ]);
+  const appMetrics = useMemo(() => {
+    const total = applicationsData.length;
+    const online = applicationsData.filter((a: any) => !a.status || a.status === "ONLINE" || a.status === "NORMAL").length;
+    const warning = applicationsData.filter((a: any) => a.status === "WARNING").length;
+    const offline = applicationsData.filter((a: any) => a.status === "OFFLINE" || a.status === "CRITICAL").length;
+    const maintenance = applicationsData.filter((a: any) => a.status === "MAINTENANCE").length;
 
-  // State baru untuk menyimpan data lengkap aplikasi
-  const [applicationsData, setApplicationsData] = useState<any[]>([]);
+    const onlinePct = total > 0 ? ((online / total) * 100).toFixed(2) : "0";
+    const offlinePct = total > 0 ? ((offline / total) * 100).toFixed(2) : "0";
 
-  // Fungsi untuk menarik data dari API backend dengan penanganan status yang fleksibel
-  const fetchAppMetrics = async () => {
-    try {
-      const jsonRes = await apiFetch<any>("/api/applications");
-      const data = jsonRes?.data || jsonRes;
-
-      if (Array.isArray(data)) {
-        // Simpan data mentahnya ke state agar bisa dipakai komponen OPD
-        setApplicationsData(data);
-
-        const total = data.length;
-        // Jika status kosong/null, otomatis dikategorikan sebagai ONLINE agar langsung muncul
-        const online = data.filter((a: any) => !a.status || a.status === "ONLINE" || a.status === "NORMAL").length;
-        const warning = data.filter((a: any) => a.status === "WARNING").length;
-        const offline = data.filter((a: any) => a.status === "OFFLINE" || a.status === "CRITICAL").length;
-        const maintenance = data.filter((a: any) => a.status === "MAINTENANCE").length;
-
-        const onlinePct = total > 0 ? ((online / total) * 100).toFixed(2) : "0";
-        const offlinePct = total > 0 ? ((offline / total) * 100).toFixed(2) : "0";
-
-        setAppMetrics([
-          { key: "total", label: "Total Aplikasi", value: String(total), subtext: "Semua aplikasi terdaftar di Jabar", variant: "neutral" },
-          { key: "online", label: "Online / Normal", value: String(online), subtext: `${onlinePct}% beroperasi normal`, variant: "online" },
-          { key: "warning", label: "Warning / Degraded", value: String(warning), subtext: "Perlu penanganan teknis", variant: "warning" },
-          { key: "offline", label: "Offline / Kritis", value: String(offline), subtext: `${offlinePct}% layanan terhenti`, variant: "offline" },
-          { key: "maintenance", label: "Maintenance", value: String(maintenance), subtext: "Tidak ada jadwal pemeliharaan", variant: "maintenance" },
-        ]);
-      }
-    } catch (err) {
-      console.error("Gagal melakukan auto-refresh data aplikasi:", err);
-    }
-  };
-
-  // AUTO REFRESH SETIAP 30 DETIK
-  useEffect(() => {
-    fetchAppMetrics();
-    const intervalId = setInterval(fetchAppMetrics, 30 * 1000);
-    return () => clearInterval(intervalId);
-  }, []);
+    return [
+      { key: "total", label: "Total Aplikasi", value: String(total), subLabel: "Semua aplikasi terdaftar di Jabar", subtext: "Semua aplikasi terdaftar di Jabar", variant: "neutral" },
+      { key: "online", label: "Online / Normal", value: String(online), subLabel: `${onlinePct}% beroperasi normal`, subtext: `${onlinePct}% beroperasi normal`, variant: "online" },
+      { key: "warning", label: "Warning / Degraded", value: String(warning), subLabel: "Perlu penanganan teknis", subtext: "Perlu penanganan teknis", variant: "warning" },
+      { key: "offline", label: "Offline / Kritis", value: String(offline), subLabel: `${offlinePct}% layanan terhenti`, subtext: `${offlinePct}% layanan terhenti`, variant: "offline" },
+      { key: "maintenance", label: "Maintenance", value: String(maintenance), subLabel: maintenance > 0 ? `${maintenance} layanan dalam pemeliharaan` : "Tidak ada jadwal pemeliharaan", subtext: "Tidak ada jadwal pemeliharaan", variant: "maintenance" },
+    ];
+  }, [applicationsData]);
 
   const onlineMetricVal = Number(appMetrics.find((m) => m.key === "online")?.value || 0);
   const totalMetricVal = Number(appMetrics.find((m) => m.key === "total")?.value || 0);
@@ -147,6 +115,7 @@ function DashboardContent() {
         onClose={() => setSidebarOpen(false)}
         activeTab={activeTab}
         onSelectTab={(tab) => setActiveTab(tab)}
+        unreadNotifCount={unreadCount}
       />
 
       <div className="lg:pl-64 flex flex-col min-h-dvh">
@@ -295,4 +264,10 @@ function DashboardContent() {
   );
 }
 
-export default DashboardContent;
+export default function MonitoringPage() {
+  return (
+    <MonitoringDataProvider>
+      <DashboardContent />
+    </MonitoringDataProvider>
+  );
+}

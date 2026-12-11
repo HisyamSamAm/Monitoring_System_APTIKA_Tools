@@ -11,6 +11,8 @@ const roleRoutes = require("./routes/role.routes");
 const incidentRoutes = require("./routes/incidentRoutes");
 const applicationRoutes = require("./routes/application.routes");
 const notificationRoutes = require("./routes/notification.routes");
+const screenshotRoutes = require("./routes/screenshot.routes");
+const settingsRoutes = require("./routes/settings.routes");
 const { authenticateToken } = require("./middlewares/auth");
 const { assertSafeTargetUrl } = require("./security/urlGuard");
 
@@ -107,6 +109,8 @@ function createApp({
   app.use("/api/notifications", notificationRoutes);
   app.use("/api/applications", applicationRoutes);
   app.use("/api/incidents", incidentRoutes);
+  app.use("/api/screenshots", screenshotRoutes);
+  app.use("/api/settings", settingsRoutes);
 
   // ==========================================
   // ENDPOINT REAL-TIME SCREENSHOT PLAYWRIGHT (PROTECTED)

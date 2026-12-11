@@ -11,8 +11,8 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/lib/auth-context";
+import { useMonitoringData } from "@/lib/monitoring-store";
 import { cn } from "@/lib/utils";
-import { mockNotifications } from "@/lib/data/notifications";
 
 interface MonitoringHeaderProps {
   onOpenSidebar: () => void;
@@ -21,6 +21,7 @@ interface MonitoringHeaderProps {
 
 export function MonitoringHeader({ onOpenSidebar, onNavigateTab }: MonitoringHeaderProps) {
   const { user, logout } = useAuth();
+  const { notifications, unreadCount, refreshAll, markNotificationRead } = useMonitoringData();
   const [isProfileMenuOpen, setProfileMenuOpen] = useState(false);
   const [isNotifOpen, setNotifOpen] = useState(false);
 
@@ -34,8 +35,7 @@ export function MonitoringHeader({ onOpenSidebar, onNavigateTab }: MonitoringHea
     return () => clearInterval(timer);
   }, []);
 
-  const unreadCount = mockNotifications.filter((n) => !n.isRead).length;
-  const recentNotifs = mockNotifications.filter((n) => !n.isRead).slice(0, 3);
+  const recentNotifs = notifications.filter((n) => !n.isRead).slice(0, 3);
 
   const days = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
   const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -77,11 +77,16 @@ export function MonitoringHeader({ onOpenSidebar, onNavigateTab }: MonitoringHea
         </button>
 
         {/* Auto-refresh indicator */}
-        <div className="hidden items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-status-online sm:flex">
+        <button
+          type="button"
+          onClick={() => refreshAll()}
+          title="Segarkan data monitoring sekarang"
+          className="hidden items-center gap-1.5 rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs font-medium text-status-online hover:bg-canvas/80 sm:flex"
+        >
           <RefreshCcw className="h-3.5 w-3.5" />
-          Auto Refresh 30s
+          Auto Refresh 15s
           <span className="h-1.5 w-1.5 rounded-full bg-status-online motion-safe:animate-pulse" />
-        </div>
+        </button>
 
         {/* Notifications */}
         <div className="relative">
@@ -105,7 +110,14 @@ export function MonitoringHeader({ onOpenSidebar, onNavigateTab }: MonitoringHea
                 <span className="text-xs font-bold text-ink">Notifikasi Terbaru</span>
                 <button
                   type="button"
-                  onClick={() => { onNavigateTab?.("notifikasi"); setNotifOpen(false); }}
+                  onClick={async () => {
+                    try {
+                      await markNotificationRead("all");
+                    } catch {
+                      // ignore error on dropdown close
+                    }
+                    setNotifOpen(false);
+                  }}
                   className="text-[11px] font-semibold text-brand cursor-pointer hover:underline"
                 >
                   Tandai Semua Dibaca

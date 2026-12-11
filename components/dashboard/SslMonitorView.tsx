@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,44 +10,36 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { apiFetch } from "@/lib/api-client";
+import { useMonitoringData } from "@/lib/monitoring-store";
 
 export function SslMonitorView() {
-  const [services, setServices] = useState<any[]>([]);
+  const { applications } = useMonitoringData();
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "warning" | "valid">("all");
 
-  useEffect(() => {
-    apiFetch<any>("/api/applications")
-      .then((json) => {
-        const data = json?.data || json;
-        
-        const validSslApps = data
-          .filter((app: any) => app.url && app.sslValidTo)
-          .map((app: any) => {
-            const validToDate = new Date(app.sslValidTo);
-            const daysLeft = Math.ceil((validToDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-            
-            let status = "valid";
-            if (daysLeft < 0) status = "expired";
-            else if (daysLeft <= 30) status = "warning";
-            
-            return {
-              id: app.id,
-              name: app.name,
-              url: app.url,
-              opdName: app.department?.name || app.opdName || "Pemerintah Provinsi Jawa Barat",
-              sslIssuer: app.sslIssuer || "Unknown CA",
-              sslExpiryDays: daysLeft,
-              sslStatus: status,
-              sslProtocol: app.sslProtocol || "TLS / HTTPS"
-            };
-          });
+  const services = useMemo(() => {
+    return applications
+      .filter((app: any) => app.url && app.sslValidTo)
+      .map((app: any) => {
+        const validToDate = new Date(app.sslValidTo);
+        const daysLeft = Math.ceil((validToDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 
-        setServices(validSslApps);
-      })
-      .catch((err) => console.error("Gagal fetch data SSL:", err));
-  }, []);
+        let status = "valid";
+        if (daysLeft < 0) status = "expired";
+        else if (daysLeft <= 30) status = "warning";
+
+        return {
+          id: app.id,
+          name: app.name,
+          url: app.url,
+          opdName: app.department?.name || app.opdName || "Pemerintah Provinsi Jawa Barat",
+          sslIssuer: app.sslIssuer || "Unknown CA",
+          sslExpiryDays: daysLeft,
+          sslStatus: status,
+          sslProtocol: app.sslProtocol || "TLS / HTTPS",
+        };
+      });
+  }, [applications]);
 
   const sslServices = useMemo(() => {
     return services.filter((srv) => {
