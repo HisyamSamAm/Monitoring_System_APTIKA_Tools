@@ -4,6 +4,7 @@ const prisma = require("../db/prisma");
 const { authenticateToken } = require("../middlewares/auth");
 const { authorizeRoles } = require("../middlewares/rbac");
 const { ALLOWED_SCREENSHOT_RETENTION_DAYS } = require("../../workers/retentionWorker");
+const { recordAuditLog } = require("./audit.routes");
 
 async function readSettingsMap() {
   const rows = await prisma.systemSetting.findMany();
@@ -88,6 +89,12 @@ router.put(
       }
 
       const settings = await readSettingsMap();
+      await recordAuditLog(prisma, {
+        userId: req.user?.id,
+        action: "UPDATE_RETENTION_SETTINGS",
+        target: "SystemSetting",
+        details: settings,
+      });
       return res.json(settings);
     } catch (err) {
       return next(err);

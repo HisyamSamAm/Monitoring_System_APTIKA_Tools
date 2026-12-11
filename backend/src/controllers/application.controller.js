@@ -1,5 +1,7 @@
 const prisma = require("../db/prisma");
 const { assertSafeTargetUrl } = require("../security/urlGuard");
+const { signScreenshotUrl } = require("../storage/screenshotStorage");
+const { recordAuditLog } = require("../routes/audit.routes");
 
 const ALLOWED_APP_STATUSES = new Set(["ONLINE", "WARNING", "OFFLINE", "MAINTENANCE"]);
 
@@ -94,11 +96,70 @@ async function resolveDepartmentId(req) {
 
 const getAllApplications = async (_req, res, next) => {
   try {
-    const apps = await prisma.application.findMany({
-      include: { department: true },
-      orderBy: { name: "asc" },
+    const since30d = new Date();
+    since30d.setHours(0, 0, 0, 0);
+    since30d.setDate(since30d.getDate() - 29);
+
+    const [apps, summaries, screenshots] = await Promise.all([
+      prisma.application.findMany({
+        include: { department: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.uptimeDailySummary?.findMany
+        ? prisma.uptimeDailySummary.findMany({
+            where: { date: { gte: since30d } },
+            orderBy: { date: "asc" },
+          }).catch(() => [])
+        : Promise.resolve([]),
+      prisma.screenshot?.findMany
+        ? prisma.screenshot.findMany({
+            orderBy: { createdAt: "desc" },
+            distinct: ["applicationId"],
+          }).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const summariesByApp = new Map();
+    for (const s of summaries || []) {
+      if (!summariesByApp.has(s.applicationId)) summariesByApp.set(s.applicationId, []);
+      summariesByApp.get(s.applicationId).push(s);
+    }
+
+    const latestShotByApp = new Map();
+    for (const shot of screenshots || []) {
+      if (!latestShotByApp.has(shot.applicationId)) {
+        latestShotByApp.set(shot.applicationId, signScreenshotUrl(shot.id));
+      }
+    }
+
+    const enriched = apps.map((app) => {
+      const appSummaries = summariesByApp.get(app.id) || [];
+      let totalChecks = 0;
+      let okChecks = 0;
+      const history30d = appSummaries.map((s) => {
+        totalChecks += Number(s.totalChecks || 0);
+        okChecks += Number(s.successfulChecks || 0);
+        const pct = Number(s.uptimePercentage ?? 0);
+        const status = pct >= 99 ? "online" : pct >= 90 ? "warning" : "offline";
+        return {
+          date: new Date(s.date).toISOString().slice(0, 10),
+          status,
+          uptimePercent: Number(pct.toFixed(2)),
+        };
+      });
+
+      const uptimePercent =
+        totalChecks > 0 ? Number(((okChecks / totalChecks) * 100).toFixed(2)) : null;
+
+      return {
+        ...app,
+        uptimePercent,
+        history30d,
+        latestScreenshotUrl: latestShotByApp.get(app.id) || null,
+      };
     });
-    return res.json({ success: true, data: apps });
+
+    return res.json({ success: true, data: enriched });
   } catch (error) {
     return next(error);
   }
@@ -143,6 +204,13 @@ const createApplication = async (req, res, next) => {
         ...cfg,
       },
       include: { department: true },
+    });
+
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "CREATE_APPLICATION",
+      target: newApp.name,
+      details: { id: newApp.id, url: newApp.url, intervalSeconds: newApp.intervalSeconds },
     });
 
     return res.status(201).json({
@@ -196,6 +264,13 @@ const updateApplication = async (req, res, next) => {
       include: { department: true },
     });
 
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "UPDATE_APPLICATION",
+      target: updatedApp.name,
+      details: { id: updatedApp.id, fields: Object.keys(data) },
+    });
+
     return res.json({ success: true, message: "Aplikasi berhasil diperbarui.", data: updatedApp });
   } catch (error) {
     if (error?.code === "P2025") {
@@ -212,6 +287,12 @@ const deleteApplication = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "ID aplikasi tidak valid." });
     }
     await prisma.application.delete({ where: { id } });
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "DELETE_APPLICATION",
+      target: `Application #${id}`,
+      details: { id },
+    });
     return res.json({ success: true, message: "Aplikasi berhasil dihapus." });
   } catch (error) {
     if (error?.code === "P2025") {

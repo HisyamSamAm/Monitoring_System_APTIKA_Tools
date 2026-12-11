@@ -1,4 +1,6 @@
 const prisma = require("../db/prisma");
+const { signScreenshotUrl } = require("../storage/screenshotStorage");
+const { recordAuditLog } = require("../routes/audit.routes");
 
 function parseIntId(raw) {
   const n = Number.parseInt(String(raw), 10);
@@ -16,7 +18,7 @@ function formatDurationMinutes(startedAt, endedAt) {
   return `${mins} mnt`;
 }
 
-function formatIncidentResponse(inc) {
+function formatIncidentResponse(inc, screenshotUrl = null) {
   const rawStatus = String(inc.status || "open").toLowerCase();
   const normalizedStatus = rawStatus === "active" ? "open" : rawStatus === "selesai" ? "resolved" : rawStatus;
   const serviceStatus = normalizedStatus === "resolved" ? "ACTIVE" : "INACTIVE";
@@ -24,7 +26,27 @@ function formatIncidentResponse(inc) {
     ...inc,
     status: normalizedStatus,
     serviceStatus,
+    ...(screenshotUrl ? { screenshotUrl } : {}),
   };
+}
+
+async function loadLatestScreenshotMap(appIds) {
+  const map = new Map();
+  if (!appIds.length || !prisma.screenshot?.findMany) return map;
+  try {
+    const shots = await prisma.screenshot.findMany({
+      where: { applicationId: { in: appIds } },
+      orderBy: { createdAt: "desc" },
+      distinct: ["applicationId"],
+    });
+    for (const s of shots || []) {
+      const signed = signScreenshotUrl(s.id);
+      if (signed) map.set(s.applicationId, signed);
+    }
+  } catch {
+    // ignore optional screenshot enrichment failure
+  }
+  return map;
 }
 
 exports.getIncidents = async (_req, res, next) => {
@@ -33,7 +55,9 @@ exports.getIncidents = async (_req, res, next) => {
       include: { application: { include: { department: true } } },
       orderBy: { createdAt: "desc" },
     });
-    return res.json(incidents.map(formatIncidentResponse));
+    const appIds = [...new Set(incidents.map((i) => i.applicationId).filter(Boolean))];
+    const shotMap = await loadLatestScreenshotMap(appIds);
+    return res.json(incidents.map((inc) => formatIncidentResponse(inc, shotMap.get(inc.applicationId) || null)));
   } catch (error) {
     return next(error);
   }
@@ -49,7 +73,8 @@ exports.getIncidentById = async (req, res, next) => {
       include: { application: { include: { department: true } } },
     });
     if (!incident) return res.status(404).json({ message: "Data status tidak ditemukan." });
-    return res.json(formatIncidentResponse(incident));
+    const shotMap = await loadLatestScreenshotMap([incident.applicationId]);
+    return res.json(formatIncidentResponse(incident, shotMap.get(incident.applicationId) || null));
   } catch (error) {
     return next(error);
   }
@@ -149,6 +174,13 @@ exports.updateIncidentStatus = async (req, res, next) => {
       where: { id },
       data: updateData,
       include: { application: { include: { department: true } } },
+    });
+
+    await recordAuditLog(prisma, {
+      userId: req.user?.id,
+      action: "UPDATE_SERVICE_STATUS",
+      target: updated.application?.name || `Event #${updated.id}`,
+      details: { id: updated.id, status: updated.status, note: note || undefined },
     });
 
     return res.json(formatIncidentResponse(updated));
