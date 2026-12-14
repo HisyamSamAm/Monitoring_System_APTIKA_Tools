@@ -10,8 +10,9 @@ const chromiumPool = require("./shared/browser/chromiumPool");
 const authRoutes = require("./modules/auth/auth.routes");
 const userRoutes = require("./modules/users/users.routes");
 const roleRoutes = require("./modules/users/roles.routes");
+const departmentsRoutes = require("./modules/departments/departments.routes");
 const incidentRoutes = require("./routes/incidentRoutes");
-const applicationRoutes = require("./routes/application.routes");
+const applicationRoutes = require("./modules/applications/applications.routes");
 const notificationRoutes = require("./routes/notification.routes");
 const screenshotRoutes = require("./routes/screenshot.routes");
 const settingsRoutes = require("./modules/settings/settings.routes");
@@ -62,6 +63,7 @@ function createApp({
   app.use("/api/auth", authRoutes);
   app.use("/api/users", userRoutes);
   app.use("/api/roles", roleRoutes);
+  app.use("/api/departments", departmentsRoutes);
   app.use("/api/notifications", notificationRoutes);
   app.use("/api/applications", applicationRoutes);
   app.use("/api/incidents", incidentRoutes);
