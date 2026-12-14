@@ -1,8 +1,10 @@
+const net = require("node:net");
 const tls = require("tls");
 const { URL } = require("url");
 const prisma = require("../src/shared/db/prisma");
 const { assertSafeTargetUrl } = require("../src/shared/security/urlGuard");
 const { createWhatsAppNotifier } = require("../src/shared/notifier/whatsappNotifier");
+const { runInChunks } = require("../src/shared/utils/chunk");
 
 const notifier = createWhatsAppNotifier({ prisma });
 
@@ -16,7 +18,22 @@ const ALERT_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 jam anti-spam cooldown
 const lastSslAlertSentAt = new Map();
 let isRunning = false;
 
-function checkCertificate(hostname, port) {
+function buildTlsConnectOptions(hostname, port) {
+  const cleanHost = String(hostname || "").trim().replace(/^\[|\]$/g, "");
+  const opts = {
+    host: cleanHost,
+    port,
+    rejectUnauthorized: false,
+    timeout: CHECK_TIMEOUT_MS,
+  };
+  if (net.isIP(cleanHost) === 0) {
+    opts.servername = cleanHost;
+  }
+  return opts;
+}
+
+function checkCertificate(hostname, port, deps = {}) {
+  const tlsConnect = deps.tlsConnect || tls.connect;
   return new Promise((resolve) => {
     let settled = false;
     const finish = (val) => {
@@ -26,15 +43,8 @@ function checkCertificate(hostname, port) {
       }
     };
 
-    const socket = tls.connect(
-      {
-        host: hostname,
-        port,
-        servername: hostname,
-        rejectUnauthorized: false,
-        timeout: CHECK_TIMEOUT_MS,
-      },
-      () => {
+    try {
+      const socket = tlsConnect(buildTlsConnectOptions(hostname, port), () => {
         const cert = socket.getPeerCertificate();
         const protocol = socket.getProtocol();
         socket.end();
@@ -55,17 +65,19 @@ function checkCertificate(hostname, port) {
           issuer: cert.issuer?.O || cert.issuer?.CN || "Tidak diketahui",
           protocol: protocol || null,
         });
-      }
-    );
+      });
 
-    socket.on("timeout", () => {
-      socket.destroy();
-      finish({ error: "Timeout menghubungi server" });
-    });
+      socket.on("timeout", () => {
+        socket.destroy();
+        finish({ error: "Timeout menghubungi server" });
+      });
 
-    socket.on("error", (err) => {
-      finish({ error: err.message });
-    });
+      socket.on("error", (err) => {
+        finish({ error: err.message });
+      });
+    } catch (err) {
+      finish({ error: err?.message || "Gagal memulai koneksi TLS" });
+    }
   });
 }
 
@@ -134,12 +146,6 @@ async function checkOne(app, sslAlerts = [], deps = {}) {
   }
 }
 
-async function runInChunks(items, size, worker) {
-  for (let i = 0; i < items.length; i += size) {
-    await Promise.all(items.slice(i, i + size).map(worker));
-  }
-}
-
 async function runSslCheck(deps = {}) {
   if (isRunning) return { skipped: true };
   isRunning = true;
@@ -187,6 +193,8 @@ module.exports = {
   startSslWorker,
   runSslCheck,
   checkOne,
+  buildTlsConnectOptions,
+  checkCertificate,
   shouldSendSslAlert,
   _resetCooldowns: () => lastSslAlertSentAt.clear(),
 };
