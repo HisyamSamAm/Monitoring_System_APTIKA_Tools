@@ -41,9 +41,9 @@ test("enqueueOutageCapture deduplicates same appId and caps concurrency at MAX_C
   assert.deepEqual(executed.sort((a, b) => a - b), [101, 102, 103, 104]);
 });
 
-test("captureUrl enforces page.route SSRF guard before navigation and returns WebP buffer", async () => {
+test("captureUrl blocks HTTP 302 redirect and multi-hop redirect to internal/metadata IPs via route.fetch", async () => {
   pool._resetForTest();
-  const routeDecisions = [];
+  const events = [];
   const fakePng = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
     "base64"
@@ -55,11 +55,51 @@ test("captureUrl enforces page.route SSRF guard before navigation and returns We
       registeredRouteHandler = handler;
     },
     goto: async () => {
-      // Simulate a redirect/subresource trying to reach cloud metadata
+      // Case 1: direct request to metadata IP
       await registeredRouteHandler({
-        request: () => ({ url: () => "http://169.254.169.254/latest/meta-data/" }),
-        abort: async (reason) => routeDecisions.push(["abort", reason]),
-        continue: async () => routeDecisions.push(["continue"]),
+        request: () => ({ url: () => "http://169.254.169.254/latest/meta-data/", method: () => "GET" }),
+        abort: async (reason) => events.push(["direct-abort", reason]),
+        continue: async () => events.push(["direct-continue"]),
+        fetch: async () => {
+          events.push(["direct-fetch-should-not-happen"]);
+          throw new Error("should not fetch unsafe direct URL");
+        },
+        fulfill: async () => events.push(["direct-fulfill"]),
+      });
+
+      // Case 2: public URL returns 302 -> public hop 2 -> 302 -> 127.0.0.1 loopback (must abort before fetching loopback!)
+      await registeredRouteHandler({
+        request: () => ({ url: () => "https://hop1.jabarprov.go.id/", method: () => "GET" }),
+        abort: async (reason) => events.push(["redirect-abort", reason]),
+        continue: async () => events.push(["redirect-continue"]),
+        fetch: async ({ url, maxRedirects }) => {
+          events.push(["redirect-fetch", url, maxRedirects]);
+          if (url === "https://hop1.jabarprov.go.id/") {
+            return { status: () => 302, headers: () => ({ location: "https://hop2.jabarprov.go.id/step" }), dispose: async () => {} };
+          }
+          if (url === "https://hop2.jabarprov.go.id/step") {
+            return { status: () => 302, headers: () => ({ location: "http://127.0.0.1:3001/secret" }), dispose: async () => {} };
+          }
+          throw new Error(`Unexpected fetch to ${url}`);
+        },
+        fulfill: async () => events.push(["redirect-fulfill-should-not-happen"]),
+      });
+
+      // Case 3: safe public redirect hop1 -> hop2 (200) fulfills cleanly
+      await registeredRouteHandler({
+        request: () => ({ url: () => "https://safe1.jabarprov.go.id/", method: () => "GET" }),
+        abort: async (reason) => events.push(["safe-abort", reason]),
+        continue: async () => events.push(["safe-continue"]),
+        fetch: async ({ url }) => {
+          if (url === "https://safe1.jabarprov.go.id/") {
+            return { status: () => 302, headers: () => ({ location: "/final" }), dispose: async () => {} };
+          }
+          if (url === "https://safe1.jabarprov.go.id/final") {
+            return { status: () => 200, headers: () => ({ "content-type": "text/html" }) };
+          }
+          throw new Error(`Unexpected fetch to ${url}`);
+        },
+        fulfill: async ({ response }) => events.push(["safe-fulfill", response.status()]),
       });
     },
     waitForTimeout: async () => {},
@@ -74,13 +114,48 @@ test("captureUrl enforces page.route SSRF guard before navigation and returns We
   const webp = await pool.captureUrl("https://jabarprov.go.id/", {
     launch: async () => fakeBrowser,
     assertSafe: async () => true,
+    dnsLookup: async () => [{ address: "103.122.5.10" }],
     waitMs: 0,
   });
 
   assert.equal(Buffer.isBuffer(webp), true);
   assert.equal(webp.subarray(0, 4).toString("ascii"), "RIFF");
-  assert.deepEqual(routeDecisions, [["abort", "blockedbyclient"]]);
+  assert.deepEqual(events, [
+    ["direct-abort", "blockedbyclient"],
+    ["redirect-fetch", "https://hop1.jabarprov.go.id/", 0],
+    ["redirect-fetch", "https://hop2.jabarprov.go.id/step", 0],
+    ["redirect-abort", "blockedbyclient"],
+    ["safe-fulfill", 200],
+  ]);
   await pool.closeBrowserNow();
+});
+
+test("closeBrowserIfIdle skips closing while another capture is active and closes once idle", async () => {
+  pool._resetForTest();
+  let closeCalls = 0;
+  const fakeBrowser = {
+    isConnected: () => true,
+    close: async () => {
+      closeCalls += 1;
+    },
+  };
+  await pool.getBrowser({ launch: async () => fakeBrowser });
+
+  let releaseJob;
+  const blocker = new Promise((resolve) => {
+    releaseJob = resolve;
+  });
+  pool.enqueueOutageCapture(301, () => blocker);
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(await pool.closeBrowserIfIdle(), false);
+  assert.equal(closeCalls, 0);
+
+  releaseJob();
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(await pool.closeBrowserIfIdle(), true);
+  assert.equal(closeCalls, 1);
 });
 
 test("captureUrl failFastIfBusy rejects with BUSY when pool slots are full", async () => {

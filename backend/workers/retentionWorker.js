@@ -29,7 +29,7 @@ async function rollupLatencyPercentiles(db = prisma, cutoffDate) {
           PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY "response_time_ms")::int AS "p95_ms"
         FROM "monitoring_logs"
         WHERE "response_time_ms" IS NOT NULL
-          AND "checked_at" < $1
+          AND "checked_at" < ($1::timestamptz AT TIME ZONE 'UTC')
         GROUP BY "application_id", "wib_date"
       ) AS agg
       WHERE s."application_id" = agg."application_id"

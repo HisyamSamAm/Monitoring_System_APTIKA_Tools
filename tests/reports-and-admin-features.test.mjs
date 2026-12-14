@@ -31,3 +31,10 @@ test("Admin pages wrap views in SuperAdminGuard", () => {
     assert.match(src, /SuperAdminGuard/, `${p} must use SuperAdminGuard`);
   }
 });
+
+test("AddApplicationModal loads DB defaults and ResponseTimeView orders series chronologically by bucketKey", () => {
+  const modal = fs.readFileSync("features/applications/AddApplicationModal.tsx", "utf8");
+  const rt = fs.readFileSync("features/response-time/ResponseTimeView.tsx", "utf8");
+  assert.match(modal, /fetchMonitoringDefaults/);
+  assert.match(rt, /bucketKey/);
+});

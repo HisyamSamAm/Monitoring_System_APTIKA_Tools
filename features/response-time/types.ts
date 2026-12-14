@@ -1,6 +1,7 @@
 import type { DepartmentOption } from "@/shared/types/common";
 
 export interface ResponseTimePoint {
+  bucketKey?: string;
   label: string;
   avgMs: number | null;
   maxMs: number | null;

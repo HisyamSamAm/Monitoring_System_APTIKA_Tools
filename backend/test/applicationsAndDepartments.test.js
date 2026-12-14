@@ -39,11 +39,14 @@ test("listApplications pushes ?opd filter down to Prisma where clause", async ()
   });
 });
 
-test("createApplication uses defaultIntervalSeconds from system_settings when omitted", async () => {
+test("createApplication uses defaultIntervalSeconds and defaultSlaTarget from system_settings when omitted", async () => {
   let createdData = null;
   const fakeDb = {
     systemSetting: {
-      findMany: async () => [{ key: "default_interval_seconds", value: "120" }],
+      findMany: async () => [
+        { key: "default_interval_seconds", value: "120" },
+        { key: "default_sla_target", value: "99.85" },
+      ],
     },
     department: {
       findFirst: async () => ({ id: 5, code: "diskominfo", name: "Diskominfo" }),
@@ -62,4 +65,5 @@ test("createApplication uses defaultIntervalSeconds from system_settings when om
     fakeDb
   );
   assert.equal(createdData.intervalSeconds, 120);
+  assert.equal(createdData.slaTargetPercent, 99.85);
 });

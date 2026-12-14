@@ -3,6 +3,8 @@ const sharp = require("sharp");
 const { assertSafeTargetUrl } = require("../security/urlGuard");
 
 const MAX_CONCURRENCY = 2;
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const NAV_TIMEOUT_MS = 15_000;
 const IDLE_CLOSE_MS = 30_000;
 const DEFAULT_WAIT_MS = 1_000;
@@ -131,12 +133,74 @@ async function captureUrl(targetUrl, options = {}) {
         });
         const page = await context.newPage();
 
+        const urlGuardOpts = options.dnsLookup ? { dnsLookup: options.dnsLookup } : {};
+
         await page.route("**/*", async (route) => {
-          const allowed = await isRequestUrlAllowed(route.request().url());
-          if (allowed) {
+          const requestUrl = String(route.request().url() || "").trim();
+          if (
+            requestUrl === "about:blank" ||
+            requestUrl.startsWith("data:") ||
+            requestUrl.startsWith("blob:")
+          ) {
             await route.continue();
-          } else {
+            return;
+          }
+
+          if (!(await isRequestUrlAllowed(requestUrl, urlGuardOpts))) {
             await route.abort("blockedbyclient");
+            return;
+          }
+
+          // Playwright skips page.route on Chromium-followed HTTP redirects, so follow hops manually with SSRF validation on every Location target.
+          let currentUrl = requestUrl;
+          let currentMethod =
+            typeof route.request().method === "function" ? route.request().method() : "GET";
+
+          try {
+            for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+              const response = await route.fetch({
+                url: currentUrl,
+                method: currentMethod,
+                maxRedirects: 0,
+              });
+              const status = typeof response.status === "function" ? response.status() : 200;
+
+              if (!REDIRECT_STATUSES.has(status)) {
+                await route.fulfill({ response });
+                return;
+              }
+
+              const headers = typeof response.headers === "function" ? response.headers() : {};
+              const location = headers.location || headers.Location;
+              if (typeof response.dispose === "function") {
+                await response.dispose().catch(() => {});
+              }
+
+              if (!location || hop === MAX_REDIRECTS) {
+                await route.abort("blockedbyclient");
+                return;
+              }
+
+              let nextUrl;
+              try {
+                nextUrl = new URL(location, currentUrl).toString();
+              } catch {
+                await route.abort("blockedbyclient");
+                return;
+              }
+
+              if (!(await isRequestUrlAllowed(nextUrl, urlGuardOpts))) {
+                await route.abort("blockedbyclient");
+                return;
+              }
+
+              if (status === 303 || ((status === 301 || status === 302) && currentMethod === "POST")) {
+                currentMethod = "GET";
+              }
+              currentUrl = nextUrl;
+            }
+          } catch {
+            await route.abort("failed").catch(() => {});
           }
         });
 
@@ -187,6 +251,12 @@ async function closeBrowserNow() {
   }
 }
 
+async function closeBrowserIfIdle() {
+  if (activeCount > 0 || waitQueue.length > 0) return false;
+  await closeBrowserNow();
+  return true;
+}
+
 function getStats() {
   return {
     active: activeCount,
@@ -211,6 +281,7 @@ module.exports = {
   captureUrl,
   enqueueOutageCapture,
   closeBrowserNow,
+  closeBrowserIfIdle,
   getStats,
   _resetForTest,
 };

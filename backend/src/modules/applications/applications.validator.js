@@ -1,4 +1,4 @@
-const { DEFAULT_INTERVAL_SECONDS } = require("../../config/constants");
+const { DEFAULT_INTERVAL_SECONDS, DEFAULT_SLA_TARGET } = require("../../config/constants");
 
 const ALLOWED_APP_STATUSES = new Set(["ONLINE", "WARNING", "OFFLINE", "MAINTENANCE"]);
 
@@ -8,10 +8,14 @@ function parseMonitoringConfig(body, options = {}) {
     typeof options === "object" && Number.isInteger(options.defaultIntervalSeconds)
       ? options.defaultIntervalSeconds
       : DEFAULT_INTERVAL_SECONDS;
+  const defaultSlaTarget =
+    typeof options === "object" && Number.isFinite(Number(options.defaultSlaTarget))
+      ? Number(Number(options.defaultSlaTarget).toFixed(2))
+      : DEFAULT_SLA_TARGET;
 
   const result = {};
 
-  if (body?.intervalSeconds !== undefined) {
+  if (body?.intervalSeconds !== undefined && body?.intervalSeconds !== null && body?.intervalSeconds !== "") {
     const val = Number(body.intervalSeconds);
     if (!Number.isInteger(val) || val < 30 || val > 86400) {
       return {
@@ -24,12 +28,14 @@ function parseMonitoringConfig(body, options = {}) {
     result.intervalSeconds = defaultIntervalSeconds;
   }
 
-  if (body?.slaTargetPercent !== undefined) {
+  if (body?.slaTargetPercent !== undefined && body?.slaTargetPercent !== null && body?.slaTargetPercent !== "") {
     const sla = Number(body.slaTargetPercent);
     if (!Number.isFinite(sla) || sla < 90 || sla > 100) {
       return { error: "Target SLA (slaTargetPercent) harus berada di antara 90 dan 100." };
     }
     result.slaTargetPercent = Number(sla.toFixed(2));
+  } else if (isCreate) {
+    result.slaTargetPercent = defaultSlaTarget;
   }
 
   if (body?.expectedKeyword !== undefined) {

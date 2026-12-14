@@ -3,6 +3,23 @@ import { unwrapListResponse } from "@/shared/lib/monitoring-helpers";
 import type { DepartmentOption } from "@/shared/types/common";
 import type { ApplicationRecord } from "./types";
 
+export interface MonitoringDefaults {
+  defaultIntervalSeconds: number;
+  defaultSlaTarget: number;
+}
+
+export async function fetchMonitoringDefaults(): Promise<MonitoringDefaults> {
+  const data = await apiFetch<Partial<MonitoringDefaults>>("/api/settings/retention");
+  return {
+    defaultIntervalSeconds: Number.isInteger(data?.defaultIntervalSeconds)
+      ? Number(data.defaultIntervalSeconds)
+      : 300,
+    defaultSlaTarget: Number.isFinite(Number(data?.defaultSlaTarget))
+      ? Number(data.defaultSlaTarget)
+      : 99.5,
+  };
+}
+
 export async function fetchDepartments(): Promise<DepartmentOption[]> {
   const res = await apiFetch<DepartmentOption[]>("/api/departments");
   return unwrapListResponse<DepartmentOption>(res);

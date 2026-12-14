@@ -265,8 +265,9 @@ function buildResponseTimePayload(range, departments, apps, perAppBuckets, globa
     };
   });
 
-  const timeline = [...globalBuckets.entries()].map(([label, gb]) => ({
-    label,
+  const timeline = [...globalBuckets.entries()].map(([bucketKey, gb]) => ({
+    bucketKey,
+    label: gb.label || bucketKey,
     avgMs: gb.avgs.length ? Math.round(gb.avgs.reduce((a, b) => a + b, 0) / gb.avgs.length) : null,
     maxMs: gb.maxs.length ? Math.max(...gb.maxs) : null,
     p95Ms: gb.p95s.length ? Math.round(gb.p95s.reduce((a, b) => a + b, 0) / gb.p95s.length) : null,
@@ -320,17 +321,18 @@ async function getResponseTimeReport({ range: rawRangeInput = "24h", opd = "" } 
         ? await db.$queryRaw`
             SELECT
               "application_id",
+              TO_CHAR(("checked_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:00') AS "bucket_key",
               TO_CHAR(("checked_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Jakarta', 'HH24') || ':00' AS "hour_label",
               ROUND(AVG("response_time_ms"))::int AS "avg_ms",
               MAX("response_time_ms")::int AS "max_ms",
               ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY "response_time_ms"))::int AS "p95_ms"
             FROM "monitoring_logs"
-            WHERE "checked_at" >= ${since}
+            WHERE "checked_at" >= (${since}::timestamptz AT TIME ZONE 'UTC')
               AND "response_time_ms" IS NOT NULL
               AND "response_time_ms" > 0
               AND "application_id" = ANY(${appIds}::int[])
-            GROUP BY "application_id", "hour_label"
-            ORDER BY "hour_label" ASC
+            GROUP BY "application_id", "bucket_key", "hour_label"
+            ORDER BY "bucket_key" ASC
           `
         : [];
 
@@ -338,16 +340,19 @@ async function getResponseTimeReport({ range: rawRangeInput = "24h", opd = "" } 
       const appId = Number(row.application_id);
       if (!appIdSet.has(appId)) continue;
       const label = String(row.hour_label || "");
+      const bucketKey = String(row.bucket_key || label);
       const avgMs = row.avg_ms != null ? Number(row.avg_ms) : null;
       const maxMs = row.max_ms != null ? Number(row.max_ms) : avgMs;
       const p95Ms = row.p95_ms != null ? Number(row.p95_ms) : avgMs;
       if (!label || (avgMs == null && maxMs == null && p95Ms == null)) continue;
 
       if (!perAppBuckets.has(appId)) perAppBuckets.set(appId, []);
-      perAppBuckets.get(appId).push({ label, avgMs, maxMs, p95Ms });
+      perAppBuckets.get(appId).push({ bucketKey, label, avgMs, maxMs, p95Ms });
 
-      if (!globalBuckets.has(label)) globalBuckets.set(label, { avgs: [], maxs: [], p95s: [] });
-      const gb = globalBuckets.get(label);
+      if (!globalBuckets.has(bucketKey)) {
+        globalBuckets.set(bucketKey, { label, avgs: [], maxs: [], p95s: [] });
+      }
+      const gb = globalBuckets.get(bucketKey);
       if (avgMs != null) gb.avgs.push(avgMs);
       if (maxMs != null) gb.maxs.push(maxMs);
       if (p95Ms != null) gb.p95s.push(p95Ms);
@@ -377,9 +382,9 @@ async function getResponseTimeReport({ range: rawRangeInput = "24h", opd = "" } 
     if (avg == null && max == null && p95 == null) continue;
 
     if (!perAppBuckets.has(s.applicationId)) perAppBuckets.set(s.applicationId, []);
-    perAppBuckets.get(s.applicationId).push({ label, avgMs: avg, maxMs: max, p95Ms: p95 });
+    perAppBuckets.get(s.applicationId).push({ bucketKey: label, label, avgMs: avg, maxMs: max, p95Ms: p95 });
 
-    if (!globalBuckets.has(label)) globalBuckets.set(label, { avgs: [], maxs: [], p95s: [] });
+    if (!globalBuckets.has(label)) globalBuckets.set(label, { label, avgs: [], maxs: [], p95s: [] });
     const gb = globalBuckets.get(label);
     if (avg != null) gb.avgs.push(avg);
     if (max != null) gb.maxs.push(max);

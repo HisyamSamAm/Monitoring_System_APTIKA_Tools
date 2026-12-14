@@ -110,18 +110,23 @@ export function ResponseTimeView() {
   );
 
   const chartData = useMemo(() => {
-    const labelSet = new Set<string>();
-    selectedApps.forEach((app) => app.series.forEach((p) => labelSet.add(p.label)));
-    const labels = [...labelSet].sort();
+    const bucketMap = new Map<string, string>();
+    selectedApps.forEach((app) =>
+      app.series.forEach((p) => {
+        const key = p.bucketKey || p.label;
+        if (!bucketMap.has(key)) bucketMap.set(key, p.label);
+      })
+    );
+    const orderedBuckets = [...bucketMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 
-    if (labels.length === 0 && (report?.timeline?.length || 0) > 0) {
+    if (orderedBuckets.length === 0 && (report?.timeline?.length || 0) > 0) {
       return report!.timeline.map((pt) => ({ timestamp: pt.label, globalAvg: pt.avgMs }));
     }
 
-    return labels.map((label) => {
+    return orderedBuckets.map(([bucketKey, label]) => {
       const point: Record<string, any> = { timestamp: label };
       selectedApps.forEach((app) => {
-        const match = app.series.find((s) => s.label === label);
+        const match = app.series.find((s) => (s.bucketKey || s.label) === bucketKey);
         if (match?.avgMs != null) point[app.appId] = match.avgMs;
       });
       return point;

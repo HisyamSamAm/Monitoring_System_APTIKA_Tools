@@ -71,8 +71,8 @@ async function runMonitoringBatch(deps = {}) {
   } catch (err) {
     console.error("❌ [monitoringWorker] gagal batch:", err.message);
   } finally {
-    // Free ~250 MB RAM immediately after batch finishes (Free-Tier friendly)
-    await chromiumPool.closeBrowserNow();
+    // Free ~250 MB RAM immediately after batch finishes only when no outage/on-demand captures are active or queued
+    await chromiumPool.closeBrowserIfIdle();
   }
 }
 

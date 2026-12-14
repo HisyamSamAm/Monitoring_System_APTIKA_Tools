@@ -156,12 +156,22 @@ async function createApplication(body = {}, user = null, db = prisma) {
   }
 
   let defaultIntervalSeconds;
-  if (body?.intervalSeconds === undefined) {
+  let defaultSlaTarget;
+  const needsDefaultInterval =
+    body?.intervalSeconds === undefined || body?.intervalSeconds === null || body?.intervalSeconds === "";
+  const needsDefaultSla =
+    body?.slaTargetPercent === undefined || body?.slaTargetPercent === null || body?.slaTargetPercent === "";
+  if (needsDefaultInterval || needsDefaultSla) {
     const settings = await getSettings(db);
     defaultIntervalSeconds = settings.defaultIntervalSeconds;
+    defaultSlaTarget = settings.defaultSlaTarget;
   }
 
-  const cfg = parseMonitoringConfig(body, { isCreate: true, defaultIntervalSeconds });
+  const cfg = parseMonitoringConfig(body, {
+    isCreate: true,
+    defaultIntervalSeconds,
+    defaultSlaTarget,
+  });
   if (cfg.error) {
     throw makeError(400, cfg.error);
   }

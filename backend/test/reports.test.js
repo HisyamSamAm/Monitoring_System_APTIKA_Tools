@@ -256,8 +256,8 @@ test("reports: GET /api/audit-logs returns 403 for operator/executive and 200 fo
   assert.equal(data[0].action, "UPDATE_RETENTION");
 });
 
-test("getResponseTimeReport(24h) aggregates in PostgreSQL via $queryRaw without calling monitoringLog.findMany", async () => {
-  let rawQueryCalled = false;
+test("getResponseTimeReport(24h) aggregates in PostgreSQL via UTC-safe $queryRaw and preserves chronological order across midnight", async () => {
+  let capturedSql = "";
   let findManyCalled = false;
   const fakeDb = {
     application: {
@@ -278,17 +278,28 @@ test("getResponseTimeReport(24h) aggregates in PostgreSQL via $queryRaw without 
         return [];
       },
     },
-    $queryRaw: async () => {
-      rawQueryCalled = true;
-      return [{ application_id: 1, hour_label: "09:00", avg_ms: 180, max_ms: 420, p95_ms: 390 }];
+    $queryRaw: async (strings) => {
+      capturedSql = Array.isArray(strings) ? strings.join("?") : String(strings);
+      return [
+        { application_id: 1, bucket_key: "2026-12-14 23:00", hour_label: "23:00", avg_ms: 180, max_ms: 420, p95_ms: 390 },
+        { application_id: 1, bucket_key: "2026-12-15 00:00", hour_label: "00:00", avg_ms: 150, max_ms: 310, p95_ms: 280 },
+        { application_id: 1, bucket_key: "2026-12-15 23:00", hour_label: "23:00", avg_ms: 220, max_ms: 500, p95_ms: 450 },
+      ];
     },
   };
   const { getResponseTimeReport } = require("../src/modules/reports/reports.service");
   const res = await getResponseTimeReport({ range: "24h" }, fakeDb);
-  assert.equal(rawQueryCalled, true);
+  assert.match(capturedSql, /AT TIME ZONE 'UTC'/i);
+  assert.match(capturedSql, /bucket_key/i);
   assert.equal(findManyCalled, false);
-  assert.equal(res.timeline[0].label, "09:00");
-  assert.equal(res.timeline[0].p95Ms, 390);
+  assert.deepEqual(
+    res.timeline.map((t) => [t.bucketKey, t.label, t.p95Ms]),
+    [
+      ["2026-12-14 23:00", "23:00", 390],
+      ["2026-12-15 00:00", "00:00", 280],
+      ["2026-12-15 23:00", "23:00", 450],
+    ]
+  );
 });
 
 test("getDisruptionsReport buckets UTC-evening events into next-day WIB month", async () => {

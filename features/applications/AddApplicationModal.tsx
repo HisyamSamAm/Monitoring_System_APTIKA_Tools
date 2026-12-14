@@ -1,11 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Building2, ChevronDown, Globe, Loader2, Server, Timer, X } from "lucide-react";
 
 import { useMonitoringData } from "@/shared/lib/monitoring-store";
 import type { DepartmentOption } from "@/shared/types/common";
-import { createApplication, fetchDepartments, updateApplication } from "./api";
+import {
+  createApplication,
+  fetchDepartments,
+  fetchMonitoringDefaults,
+  updateApplication,
+} from "./api";
 import type { EditableApplication } from "./types";
 
 interface AddApplicationModalProps {
@@ -35,6 +40,11 @@ export function AddApplicationModal({
   const [departmentCode, setDepartmentCode] = useState("");
   const [intervalSeconds, setIntervalSeconds] = useState<number>(300);
   const [slaTargetPercent, setSlaTargetPercent] = useState<number>(99.5);
+  const [defaultIntervalHint, setDefaultIntervalHint] = useState<number>(300);
+  const [intervalTouched, setIntervalTouched] = useState(false);
+  const [slaTouched, setSlaTouched] = useState(false);
+  const intervalTouchedRef = useRef(false);
+  const slaTouchedRef = useRef(false);
   const [expectedKeyword, setExpectedKeyword] = useState("");
   const [followRedirects, setFollowRedirects] = useState(true);
   const [isMaintenance, setIsMaintenance] = useState(false);
@@ -49,8 +59,13 @@ export function AddApplicationModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
     setError("");
     setIsDropdownOpen(false);
+    setIntervalTouched(false);
+    setSlaTouched(false);
+    intervalTouchedRef.current = false;
+    slaTouchedRef.current = false;
 
     if (editingApp) {
       setName(editingApp.name || "");
@@ -68,18 +83,41 @@ export function AddApplicationModal({
       setDepartmentCode("");
       setIntervalSeconds(300);
       setSlaTargetPercent(99.5);
+      setDefaultIntervalHint(300);
       setExpectedKeyword("");
       setFollowRedirects(true);
       setIsMaintenance(false);
       setIsCustomOpd(false);
+
+      fetchMonitoringDefaults()
+        .then((defs) => {
+          if (!active) return;
+          setDefaultIntervalHint(defs.defaultIntervalSeconds);
+          if (!intervalTouchedRef.current) setIntervalSeconds(defs.defaultIntervalSeconds);
+          if (!slaTouchedRef.current) setSlaTargetPercent(defs.defaultSlaTarget);
+        })
+        .catch(() => {});
     }
 
-    if (departments.length === 0) {
-      fetchDepartments()
-        .then(setFallbackOpds)
-        .catch(() => setFallbackOpds([]));
-    }
-  }, [isOpen, editingApp, departments.length]);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, editingApp]);
+
+  useEffect(() => {
+    if (!isOpen || departments.length > 0) return;
+    let active = true;
+    fetchDepartments()
+      .then((list) => {
+        if (active) setFallbackOpds(list);
+      })
+      .catch(() => {
+        if (active) setFallbackOpds([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, departments.length]);
 
   if (!isOpen) return null;
 
@@ -112,8 +150,8 @@ export function AddApplicationModal({
       const payload: Record<string, unknown> = {
         name: name.trim(),
         url: url.trim(),
-        intervalSeconds: parsedInterval,
-        slaTargetPercent: Number(slaTargetPercent),
+        ...(isEditing || intervalTouched ? { intervalSeconds: parsedInterval } : {}),
+        ...(isEditing || slaTouched ? { slaTargetPercent: Number(slaTargetPercent) } : {}),
         expectedKeyword: expectedKeyword.trim() || null,
         followRedirects,
         ...statusUpdate,
@@ -270,7 +308,11 @@ export function AddApplicationModal({
                 <button
                   key={preset.value}
                   type="button"
-                  onClick={() => setIntervalSeconds(preset.value)}
+                  onClick={() => {
+                    setIntervalSeconds(preset.value);
+                    setIntervalTouched(true);
+                    intervalTouchedRef.current = true;
+                  }}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
                     intervalSeconds === preset.value
                       ? "bg-teal-600 text-white border-teal-600"
@@ -288,11 +330,15 @@ export function AddApplicationModal({
               step={1}
               required
               value={intervalSeconds}
-              onChange={(e) => setIntervalSeconds(Number(e.target.value))}
+              onChange={(e) => {
+                setIntervalSeconds(Number(e.target.value));
+                setIntervalTouched(true);
+                intervalTouchedRef.current = true;
+              }}
               className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 bg-white rounded-lg focus:border-teal-500 outline-none"
             />
             <p className="text-[10px] text-slate-500">
-              Rentang diizinkan: 30 detik s/d 86.400 detik (24 jam). Default: 300 detik.
+              Rentang diizinkan: 30 detik s/d 86.400 detik (24 jam). Default: {defaultIntervalHint} detik.
             </p>
           </div>
 
@@ -307,7 +353,11 @@ export function AddApplicationModal({
                 max={100}
                 step={0.1}
                 value={slaTargetPercent}
-                onChange={(e) => setSlaTargetPercent(Number(e.target.value))}
+                onChange={(e) => {
+                  setSlaTargetPercent(Number(e.target.value));
+                  setSlaTouched(true);
+                  slaTouchedRef.current = true;
+                }}
                 className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg focus:border-teal-500 outline-none"
               />
             </div>
