@@ -3,10 +3,10 @@ const cors = require("cors");
 const helmet = require("helmet");
 const fs = require("fs");
 const path = require("path");
-const sharp = require("sharp");
 const { buildCorsOptions } = require("./config/env");
 const { createLoginLimiter, createScreenshotLimiter } = require("./shared/middlewares/rateLimiter");
 const { sanitizeSegment } = require("./shared/utils/sanitize");
+const chromiumPool = require("./shared/browser/chromiumPool");
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
 const roleRoutes = require("./routes/role.routes");
@@ -24,23 +24,6 @@ const { assertSafeTargetUrl } = require("./shared/security/urlGuard");
 const SCREENSHOTS_ROOT = path.resolve(
   process.env.SCREENSHOTS_DIR || path.join(__dirname, "..", "..", "storage", "screenshots")
 );
-
-let globalBrowser = null;
-let browserLaunchPromise = null;
-let browserIdleTimer = null;
-let activeScreenshotJobs = 0;
-
-function scheduleBrowserIdleClose() {
-  if (browserIdleTimer) clearTimeout(browserIdleTimer);
-  browserIdleTimer = setTimeout(async () => {
-    if (activeScreenshotJobs === 0 && globalBrowser) {
-      const b = globalBrowser;
-      globalBrowser = null;
-      await b.close().catch(() => {});
-    }
-  }, 60_000);
-  if (typeof browserIdleTimer.unref === "function") browserIdleTimer.unref();
-}
 
 function createApp({
   readiness = async () => ({ database: "error" }),
@@ -103,10 +86,6 @@ function createApp({
         return res.status(400).json({ message: err.message });
       }
 
-      if (activeScreenshotJobs >= 1) {
-        return res.status(429).json({ message: "Capture screenshot sedang sibuk, coba sebentar lagi." });
-      }
-
       res.set("Cache-Control", "no-store, no-cache, must-revalidate");
       res.set("Pragma", "no-cache");
 
@@ -118,50 +97,19 @@ function createApp({
         return res.status(400).json({ message: "Path screenshot tidak valid." });
       }
 
-      let context = null;
-      activeScreenshotJobs += 1;
       try {
-        const { chromium } = require("playwright");
-        if (!globalBrowser || !globalBrowser.isConnected()) {
-          if (!browserLaunchPromise) {
-            browserLaunchPromise = chromium
-              .launch({
-                headless: true,
-                executablePath: process.env.CHROME_EXECUTABLE_PATH || undefined,
-                args: ["--no-sandbox", "--disable-dev-shm-usage"],
-              })
-              .finally(() => {
-                browserLaunchPromise = null;
-              });
-          }
-          globalBrowser = await browserLaunchPromise;
-        }
-
-        context = await globalBrowser.newContext({
-          viewport: { width: 1280, height: 720 },
-          ignoreHTTPSErrors: true,
-        });
-        const page = await context.newPage();
-        await page.goto(targetUrl, { timeout: 15000, waitUntil: "domcontentloaded" }).catch(() => null);
-        await page.waitForTimeout(1000);
-
-        const pngBuffer = await page.screenshot({ fullPage: false });
-        await context.close();
-        context = null;
-
-        const webpBuffer = await sharp(pngBuffer).webp({ quality: 70 }).toBuffer();
+        const webpBuffer = await chromiumPool.captureUrl(targetUrl, { failFastIfBusy: true });
         fs.mkdirSync(targetDir, { recursive: true });
         fs.writeFileSync(targetPath, webpBuffer);
 
         res.set("Content-Type", "image/webp");
         return res.send(webpBuffer);
       } catch (error) {
+        if (error?.code === "BUSY") {
+          return res.status(429).json({ message: error.message });
+        }
         console.error("Gagal ambil screenshot:", error.message);
-        if (context) await context.close().catch(() => {});
         return res.status(500).json({ message: "Gagal memproses screenshot." });
-      } finally {
-        activeScreenshotJobs = Math.max(0, activeScreenshotJobs - 1);
-        scheduleBrowserIdleClose();
       }
     }));
   });
@@ -209,4 +157,4 @@ function createApp({
   return app;
 }
 
-module.exports = { createApp, buildCorsOptions, getGlobalBrowser: () => globalBrowser };
+module.exports = { createApp, buildCorsOptions };

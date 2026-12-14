@@ -1,8 +1,9 @@
 require("dotenv").config();
 
-const { createApp, getGlobalBrowser } = require("./app");
+const { createApp } = require("./app");
 const prisma = require("./shared/db/prisma");
 const { createReadinessCheck } = require("./shared/health/readiness");
+const { closeBrowserNow } = require("./shared/browser/chromiumPool");
 const { startUptimeWorker } = require("../workers/uptimeWorker");
 const { startMonitoringWorker, stopMonitoringWorker } = require("../workers/monitoringWorker");
 const { startRetentionWorker } = require("../workers/retentionWorker");
@@ -29,7 +30,7 @@ const server = app.listen(port, () => {
 async function shutdown(signal) {
   console.log("Menerima " + signal + "; menghentikan Monitoring API.");
   server.close(async () => {
-    await getGlobalBrowser()?.close();
+    await closeBrowserNow();
     if (screenshotsEnabled) await stopMonitoringWorker();
     await prisma.$disconnect();
     process.exit(0);

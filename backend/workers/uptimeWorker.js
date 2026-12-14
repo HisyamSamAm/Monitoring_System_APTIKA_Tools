@@ -1,6 +1,12 @@
 const prisma = require("../src/shared/db/prisma");
 const { validateApplicationResponse } = require("../src/shared/checker/httpValidator");
 const { createWhatsAppNotifier } = require("../src/shared/notifier/whatsappNotifier");
+const { enqueueOutageCapture } = require("../src/shared/browser/chromiumPool");
+const {
+  computeWibDateBucket,
+  formatDurationMinutes,
+  formatWibTime,
+} = require("../src/shared/utils/time");
 
 const notifier = createWhatsAppNotifier({ prisma });
 
@@ -22,28 +28,11 @@ function isAppDueForCheck(app, nowMs = Date.now()) {
   return nowMs - lastMs >= intervalMs;
 }
 
-function computeWibDateBucket(now = new Date()) {
-  // Shift to Asia/Jakarta (UTC+7) so daily SLA summaries align with WIB midnight
-  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
-  return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
-}
-
 function computeRollingAverage(prevAvg, prevCount, nextValue) {
   const safeNext = Number(nextValue) || 0;
   const safeCount = Math.max(0, Number(prevCount) || 0);
   if (safeCount === 0 || prevAvg == null) return Math.round(safeNext);
   return Math.round((Number(prevAvg) * safeCount + safeNext) / (safeCount + 1));
-}
-
-function formatDurationMinutes(startedAt, endedAt) {
-  const diffMs = Math.max(0, endedAt.getTime() - startedAt.getTime());
-  const mins = Math.max(1, Math.round(diffMs / 60000));
-  if (mins >= 60) {
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return m > 0 ? `${h} jam ${m} mnt` : `${h} jam`;
-  }
-  return `${mins} mnt`;
 }
 
 async function getMonitoringNodeId(db = prisma) {
@@ -168,7 +157,7 @@ async function checkOneApp(app, monitoringNodeId, state, deps = {}) {
     if (!isUp) {
       if (!activeIncident) {
         const detectedAt = now.getTime();
-        const nowStr = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }) + " WIB";
+        const nowStr = formatWibTime(now);
         const incident = await db.incident.create({
           data: {
             applicationId: app.id,
@@ -188,16 +177,14 @@ async function checkOneApp(app, monitoringNodeId, state, deps = {}) {
           targets: app.waTarget || app.picPhone || null,
         });
 
-        // Event-driven outage screenshot (non-blocking)
+        // Event-driven outage screenshot (bounded concurrency <= 2 & deduplicated per appId)
         if (typeof onOutageCapture === "function" && process.env.SCREENSHOTS_ENABLED !== "false") {
-          Promise.resolve(onOutageCapture(app)).catch((err) =>
-            console.warn(`[uptimeWorker] Screenshot gagal untuk ${app.name}:`, err.message)
-          );
+          enqueueOutageCapture(app.id, () => onOutageCapture(app));
         }
       }
     } else if (activeIncident && !activeIncident.isSuppressed) {
       // Auto-recovery: close open Non-Aktif record automatically when service responds normally
-      const nowStr = now.toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" }) + " WIB";
+      const nowStr = formatWibTime(now);
       const timeline = Array.isArray(activeIncident.timeline) ? [...activeIncident.timeline] : [];
       timeline.push({
         time: nowStr,
