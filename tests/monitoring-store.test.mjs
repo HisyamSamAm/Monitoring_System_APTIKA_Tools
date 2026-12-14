@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { shouldPollNow, unwrapListResponse, countUnreadNotifications } from "../lib/monitoring-helpers.ts";
+import { shouldPollNow, unwrapListResponse, countUnreadNotifications } from "../shared/lib/monitoring-helpers.ts";
 
 test("shouldPollNow pauses polling when hidden or unauthenticated", () => {
   assert.equal(shouldPollNow("visible", true), true);

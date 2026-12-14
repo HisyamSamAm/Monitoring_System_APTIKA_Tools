@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { mapRoleKey, canRoleEditIncidents, canRoleManageApps } from "../lib/role-utils.ts";
-import { apiFetch, getAuthToken, setAuthSession, clearAuthSession } from "../lib/api-client.ts";
+import { mapRoleKey, canRoleEditIncidents, canRoleManageApps } from "../shared/lib/role-utils.ts";
+import { apiFetch, getAuthToken, setAuthSession, clearAuthSession } from "../shared/lib/api-client.ts";
 
 test("mapRoleKey maps PIMPINAN to read-only executive and ADMIN_OPD/OPERATOR_OPD to admin_opd", () => {
   assert.equal(mapRoleKey("ADMIN"), "super_admin");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { escapeHtml, sanitizeCsvCell } from "../lib/export-sanitizer.ts";
+import { escapeHtml, sanitizeCsvCell } from "../features/reports/export-sanitizer.ts";
 
 test("escapeHtml neutralizes HTML and script injection payloads", () => {
   assert.equal(

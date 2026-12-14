@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { normalizeServiceEventStatus } from "../lib/status-utils.ts";
+import { normalizeServiceEventStatus } from "../features/status-events/status-utils.ts";
 
 test("normalizeServiceEventStatus maps open/active/investigating to inactive, resolved to active, suppressed to maintenance", () => {
   assert.equal(normalizeServiceEventStatus("open"), "inactive");
@@ -15,17 +15,19 @@ test("normalizeServiceEventStatus maps open/active/investigating to inactive, re
 });
 
 const TERMINOLOGY_SCANNED_FILES = [
-  "app/page.tsx",
-  "components/dashboard/MonitoringSidebar.tsx",
-  "components/dashboard/IncidentTable.tsx",
-  "components/dashboard/IncidentDetailModal.tsx",
-  "components/incidents/IncidentManagementView.tsx",
-  "components/notifications/NotificationsView.tsx",
-  "components/reports/UptimeReportView.tsx",
-  "components/reports/DisruptionReportView.tsx",
-  "components/reports/ExportReportView.tsx",
-  "components/dashboard/OpdSummaryGrid.tsx",
-  "components/audit/AuditTrailView.tsx",
+  "app/(dashboard)/page.tsx",
+  "app/(dashboard)/status/page.tsx",
+  "shared/components/layout/MonitoringSidebar.tsx",
+  "features/dashboard/DashboardOverview.tsx",
+  "features/status-events/StatusEventTable.tsx",
+  "features/status-events/StatusDetailModal.tsx",
+  "features/status-events/StatusManagementView.tsx",
+  "features/notifications/NotificationsView.tsx",
+  "features/reports/UptimeReportView.tsx",
+  "features/reports/DisruptionReportView.tsx",
+  "features/reports/ExportReportView.tsx",
+  "features/opd/OpdSummaryGrid.tsx",
+  "features/audit/AuditTrailView.tsx",
 ];
 
 function stripCodeCommentsAndImports(source) {
