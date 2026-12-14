@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { AuthProvider } from "@/lib/auth-context";
-import { AuthGuard } from "@/components/auth/AuthGuard";
+import { AuthProvider } from "@/shared/lib/auth-context";
+import { AuthGuard } from "@/features/auth/AuthGuard";
 
 export const metadata: Metadata = {
   title: "Monitoring System — APTIKA",
