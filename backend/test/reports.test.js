@@ -49,7 +49,7 @@ function makeToken(roleKey = "super_admin", departmentId = null) {
 }
 
 test("reports: calculateSlaMetrics handles unmeasured, compliant, at_risk, and breached accurately", () => {
-  const { calculateSlaMetrics } = require("../src/routes/report.routes");
+  const { calculateSlaMetrics } = require("../src/modules/reports/reports.service");
 
   assert.deepEqual(
     calculateSlaMetrics({ totalChecks: 0, successfulChecks: 0, slaTargetPercent: 99.5 }),
@@ -254,4 +254,86 @@ test("reports: GET /api/audit-logs returns 403 for operator/executive and 200 fo
   const data = await adminRes.json();
   assert.equal(data.length, 1);
   assert.equal(data[0].action, "UPDATE_RETENTION");
+});
+
+test("getResponseTimeReport(24h) aggregates in PostgreSQL via $queryRaw without calling monitoringLog.findMany", async () => {
+  let rawQueryCalled = false;
+  let findManyCalled = false;
+  const fakeDb = {
+    application: {
+      findMany: async () => [
+        {
+          id: 1,
+          name: "Portal",
+          url: "https://jabarprov.go.id",
+          status: "ONLINE",
+          lastLatencyMs: 210,
+          department: { code: "diskominfo", name: "Diskominfo" },
+        },
+      ],
+    },
+    monitoringLog: {
+      findMany: async () => {
+        findManyCalled = true;
+        return [];
+      },
+    },
+    $queryRaw: async () => {
+      rawQueryCalled = true;
+      return [{ application_id: 1, hour_label: "09:00", avg_ms: 180, max_ms: 420, p95_ms: 390 }];
+    },
+  };
+  const { getResponseTimeReport } = require("../src/modules/reports/reports.service");
+  const res = await getResponseTimeReport({ range: "24h" }, fakeDb);
+  assert.equal(rawQueryCalled, true);
+  assert.equal(findManyCalled, false);
+  assert.equal(res.timeline[0].label, "09:00");
+  assert.equal(res.timeline[0].p95Ms, 390);
+});
+
+test("getDisruptionsReport buckets UTC-evening events into next-day WIB month", async () => {
+  const fakeDb = {
+    incident: {
+      findMany: async () => [
+        {
+          id: 1,
+          status: "open",
+          severity: "CRITICAL",
+          createdAt: new Date("2026-04-30T18:30:00Z"), // 2026-05-01 01:30 WIB
+          application: { name: "SSO", department: { code: "diskominfo", name: "Diskominfo" } },
+        },
+      ],
+    },
+  };
+  const { getDisruptionsReport } = require("../src/modules/reports/reports.service");
+  const res = await getDisruptionsReport({ months: 6 }, fakeDb);
+  assert.equal(res.monthlyTrend[0].key, "2026-05");
+  assert.equal(res.monthlyTrend[0].month, "Mei 2026");
+});
+
+test("getUptimeReport uses defaultSlaTarget from system_settings", async () => {
+  const fakeDb = {
+    systemSetting: { findMany: async () => [{ key: "default_sla_target", value: "99.90" }] },
+    application: {
+      findMany: async () => [
+        {
+          id: 1,
+          name: "App A",
+          url: "https://a.go.id",
+          status: "ONLINE",
+          slaTargetPercent: null,
+          department: { code: "diskominfo", name: "Diskominfo" },
+        },
+      ],
+    },
+    uptimeDailySummary: {
+      findMany: async () => [{ applicationId: 1, totalChecks: 1000, successfulChecks: 997 }],
+    },
+    incident: { findMany: async () => [] },
+  };
+  const { getUptimeReport } = require("../src/modules/reports/reports.service");
+  const res = await getUptimeReport({ days: 30 }, fakeDb);
+  assert.equal(res.slaPolicy.defaultTargetPercent, 99.9);
+  assert.equal(res.items[0].slaTargetPercent, 99.9);
+  assert.equal(res.items[0].slaStatus, "at_risk");
 });
