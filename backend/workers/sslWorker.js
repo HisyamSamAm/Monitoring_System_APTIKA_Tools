@@ -1,8 +1,8 @@
 const tls = require("tls");
 const { URL } = require("url");
-const prisma = require("../src/db/prisma");
-const { assertSafeTargetUrl } = require("../src/security/urlGuard");
-const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
+const prisma = require("../src/shared/db/prisma");
+const { assertSafeTargetUrl } = require("../src/shared/security/urlGuard");
+const { createWhatsAppNotifier } = require("../src/shared/notifier/whatsappNotifier");
 
 const notifier = createWhatsAppNotifier({ prisma });
 

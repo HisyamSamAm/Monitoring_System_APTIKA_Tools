@@ -1,10 +1,10 @@
 const express = require("express");
 const router = express.Router();
-const prisma = require("../db/prisma");
+const prisma = require("../shared/db/prisma");
 const {
   createScreenshotStorage,
   verifyScreenshotSignature,
-} = require("../storage/screenshotStorage");
+} = require("../shared/storage/screenshotStorage");
 
 // GET /api/screenshots/:id/file?exp=<unix>&sig=<hmac>
 router.get("/:id/file", async (req, res, next) => {

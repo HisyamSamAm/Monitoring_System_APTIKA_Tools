@@ -1,6 +1,6 @@
 require("dotenv").config();
 const bcrypt = require("bcryptjs");
-const defaultPrisma = require("../src/db/prisma");
+const defaultPrisma = require("../src/shared/db/prisma");
 
 const CANONICAL_ROLES = [
   { name: "ADMIN", description: "Super Admin APTIKA" },

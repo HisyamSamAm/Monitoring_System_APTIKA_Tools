@@ -6,7 +6,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || "test-jwt-secret-reports-32-c
 process.env.SCREENSHOT_SIGNING_SECRET =
   process.env.SCREENSHOT_SIGNING_SECRET || "test-screenshot-secret-32-chars!";
 
-const prisma = require("../src/db/prisma");
+const prisma = require("../src/shared/db/prisma");
 const { createApp } = require("../src/app");
 
 function stubModel(t, modelName, fake) {

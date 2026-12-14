@@ -8,10 +8,10 @@ const jwt = require("jsonwebtoken");
 
 process.env.VERCEL = "1";
 
-const { createScreenshotStorage } = require("../src/storage/screenshotStorage");
+const { createScreenshotStorage } = require("../src/shared/storage/screenshotStorage");
 const { runCleanup, ALLOWED_SCREENSHOT_RETENTION_DAYS } = require("../workers/retentionWorker");
 const { createApp } = require("../src/app");
-const prisma = require("../src/db/prisma");
+const prisma = require("../src/shared/db/prisma");
 
 const TEST_SECRET = "test-jwt-secret-must-be-long-enough-32-chars";
 

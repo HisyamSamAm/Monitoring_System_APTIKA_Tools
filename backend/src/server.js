@@ -1,8 +1,8 @@
 require("dotenv").config();
 
 const { createApp, getGlobalBrowser } = require("./app");
-const prisma = require("./db/prisma");
-const { createReadinessCheck } = require("./health/readiness");
+const prisma = require("./shared/db/prisma");
+const { createReadinessCheck } = require("./shared/health/readiness");
 const { startUptimeWorker } = require("../workers/uptimeWorker");
 const { startMonitoringWorker, stopMonitoringWorker } = require("../workers/monitoringWorker");
 const { startRetentionWorker } = require("../workers/retentionWorker");

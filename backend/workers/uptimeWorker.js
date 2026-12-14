@@ -1,6 +1,6 @@
-const prisma = require("../src/db/prisma");
-const { validateApplicationResponse } = require("../src/checker/httpValidator");
-const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
+const prisma = require("../src/shared/db/prisma");
+const { validateApplicationResponse } = require("../src/shared/checker/httpValidator");
+const { createWhatsAppNotifier } = require("../src/shared/notifier/whatsappNotifier");
 
 const notifier = createWhatsAppNotifier({ prisma });
 

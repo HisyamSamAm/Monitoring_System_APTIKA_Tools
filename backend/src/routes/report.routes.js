@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
-const prisma = require("../db/prisma");
-const { authenticateToken } = require("../middlewares/auth");
+const prisma = require("../shared/db/prisma");
+const { authenticateToken } = require("../shared/middlewares/auth");
 
 const DEFAULT_SLA_TARGET = 99.5;
 const AT_RISK_MARGIN = 0.5;

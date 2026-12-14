@@ -1,12 +1,12 @@
 const express = require("express");
 const router = express.Router();
 const nodemailer = require("nodemailer");
-const { authenticateToken } = require("../middlewares/auth");
-const { authorizeRoles } = require("../middlewares/rbac");
-const { assertSafeTargetUrl } = require("../security/urlGuard");
-const { createWhatsAppNotifier } = require("../notifier/whatsappNotifier");
+const { authenticateToken } = require("../shared/middlewares/auth");
+const { authorizeRoles } = require("../shared/middlewares/rbac");
+const { assertSafeTargetUrl } = require("../shared/security/urlGuard");
+const { createWhatsAppNotifier } = require("../shared/notifier/whatsappNotifier");
 const { recordAuditLog } = require("./audit.routes");
-const prisma = require("../db/prisma");
+const prisma = require("../shared/db/prisma");
 
 const waNotifier = createWhatsAppNotifier();
 const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);

@@ -1,6 +1,6 @@
-const prisma = require("../db/prisma");
-const { assertSafeTargetUrl } = require("../security/urlGuard");
-const { signScreenshotUrl } = require("../storage/screenshotStorage");
+const prisma = require("../shared/db/prisma");
+const { assertSafeTargetUrl } = require("../shared/security/urlGuard");
+const { signScreenshotUrl } = require("../shared/storage/screenshotStorage");
 const { recordAuditLog } = require("../routes/audit.routes");
 
 const ALLOWED_APP_STATUSES = new Set(["ONLINE", "WARNING", "OFFLINE", "MAINTENANCE"]);

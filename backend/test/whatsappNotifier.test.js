@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { createWhatsAppNotifier, buildSummaryMessage } = require("../src/notifier/whatsappNotifier");
+const { createWhatsAppNotifier, buildSummaryMessage } = require("../src/shared/notifier/whatsappNotifier");
 
 const quiet = { log() {}, warn() {}, error() {} };
 const event = (id, name, detectedAt = 1_000) => ({
@@ -137,7 +137,7 @@ test("API key & URL bot dari env; kegagalan DB tidak menjatuhkan worker", async 
 });
 
 test("isGroupTarget & formatWhatsAppTarget tidak salah menganggap nomor bertanda hubung sebagai grup", () => {
-  const { isGroupTarget, formatWhatsAppTarget } = require("../src/notifier/whatsappNotifier");
+  const { isGroupTarget, formatWhatsAppTarget } = require("../src/shared/notifier/whatsappNotifier");
   assert.equal(isGroupTarget("0812-3456-7890"), false);
   assert.equal(formatWhatsAppTarget("0812-3456-7890"), "6281234567890");
   assert.equal(isGroupTarget("120363012345678901@g.us"), true);

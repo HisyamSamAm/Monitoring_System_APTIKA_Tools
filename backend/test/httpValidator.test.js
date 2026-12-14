@@ -4,7 +4,7 @@ const test = require("node:test");
 const {
   classifyHttpResponse,
   validateApplicationResponse,
-} = require("../src/checker/httpValidator");
+} = require("../src/shared/checker/httpValidator");
 
 test("classifyHttpResponse classifies 200 OK fast as ONLINE and slow (>5000ms) as WARNING", () => {
   const fast = classifyHttpResponse({

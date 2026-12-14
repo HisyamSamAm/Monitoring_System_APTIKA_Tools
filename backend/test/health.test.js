@@ -6,7 +6,7 @@ const test = require("node:test");
 process.env.VERCEL = "1";
 
 const { createApp } = require("../src/app");
-const { createReadinessCheck } = require("../src/health/readiness");
+const { createReadinessCheck } = require("../src/shared/health/readiness");
 
 async function request(app, path) {
   const server = http.createServer(app);

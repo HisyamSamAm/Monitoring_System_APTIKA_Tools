@@ -6,7 +6,7 @@ const jwt = require("jsonwebtoken");
 process.env.VERCEL = "1";
 
 const { createApp } = require("../src/app");
-const prisma = require("../src/db/prisma");
+const prisma = require("../src/shared/db/prisma");
 
 const TEST_SECRET = "test-jwt-secret-must-be-long-enough-32-chars";
 

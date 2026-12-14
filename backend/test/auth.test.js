@@ -6,10 +6,10 @@ const bcrypt = require("bcryptjs");
 
 process.env.VERCEL = "1";
 
-const { normalizeRoleKey, authenticateToken } = require("../src/middlewares/auth");
-const { authorizeRoles, requireDepartmentScope } = require("../src/middlewares/rbac");
+const { normalizeRoleKey, authenticateToken } = require("../src/shared/middlewares/auth");
+const { authorizeRoles, requireDepartmentScope } = require("../src/shared/middlewares/rbac");
 const { createApp } = require("../src/app");
-const prisma = require("../src/db/prisma");
+const prisma = require("../src/shared/db/prisma");
 
 async function httpJson(app, { method = "GET", path, headers = {}, body } = {}) {
   const server = http.createServer(app);

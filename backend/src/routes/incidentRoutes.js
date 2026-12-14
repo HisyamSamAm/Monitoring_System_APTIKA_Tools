@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
-const prisma = require("../db/prisma");
-const { authenticateToken } = require("../middlewares/auth");
-const { authorizeRoles, requireDepartmentScope } = require("../middlewares/rbac");
+const prisma = require("../shared/db/prisma");
+const { authenticateToken } = require("../shared/middlewares/auth");
+const { authorizeRoles, requireDepartmentScope } = require("../shared/middlewares/rbac");
 const {
   parseIntId,
   getIncidents,

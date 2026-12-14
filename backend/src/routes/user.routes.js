@@ -1,9 +1,9 @@
 const express = require("express");
 const router = express.Router();
 const bcrypt = require("bcryptjs");
-const prisma = require("../db/prisma");
-const { authenticateToken, normalizeRoleKey } = require("../middlewares/auth");
-const { authorizeRoles } = require("../middlewares/rbac");
+const prisma = require("../shared/db/prisma");
+const { authenticateToken, normalizeRoleKey } = require("../shared/middlewares/auth");
+const { authorizeRoles } = require("../shared/middlewares/rbac");
 const { recordAuditLog } = require("./audit.routes");
 
 const ROLE_KEY_TO_DB_NAME = {

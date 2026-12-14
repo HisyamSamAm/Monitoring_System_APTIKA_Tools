@@ -8,7 +8,7 @@ const {
   computeRollingAverage,
 } = require("../workers/uptimeWorker");
 const { checkOne: checkSslOne, _resetCooldowns } = require("../workers/sslWorker");
-const { createWhatsAppNotifier } = require("../src/notifier/whatsappNotifier");
+const { createWhatsAppNotifier } = require("../src/shared/notifier/whatsappNotifier");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, ms = 2000) {

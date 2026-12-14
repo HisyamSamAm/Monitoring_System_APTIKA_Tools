@@ -4,7 +4,7 @@ const test = require("node:test");
 
 process.env.VERCEL = "1";
 
-const { assertSafeTargetUrl } = require("../src/security/urlGuard");
+const { assertSafeTargetUrl } = require("../src/shared/security/urlGuard");
 const { createApp } = require("../src/app");
 
 test("assertSafeTargetUrl blocks file://, loopback, link-local, RFC1918, IPv6-mapped, and .internal hosts", async () => {

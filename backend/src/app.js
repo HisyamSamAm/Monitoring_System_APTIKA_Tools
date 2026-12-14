@@ -1,10 +1,12 @@
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
 const fs = require("fs");
 const path = require("path");
 const sharp = require("sharp");
+const { buildCorsOptions } = require("./config/env");
+const { createLoginLimiter, createScreenshotLimiter } = require("./shared/middlewares/rateLimiter");
+const { sanitizeSegment } = require("./shared/utils/sanitize");
 const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
 const roleRoutes = require("./routes/role.routes");
@@ -16,8 +18,8 @@ const settingsRoutes = require("./routes/settings.routes");
 const reportRoutes = require("./routes/report.routes");
 const auditRoutes = require("./routes/audit.routes");
 const integrationsRoutes = require("./routes/integrations.routes");
-const { authenticateToken } = require("./middlewares/auth");
-const { assertSafeTargetUrl } = require("./security/urlGuard");
+const { authenticateToken } = require("./shared/middlewares/auth");
+const { assertSafeTargetUrl } = require("./shared/security/urlGuard");
 
 const SCREENSHOTS_ROOT = path.resolve(
   process.env.SCREENSHOTS_DIR || path.join(__dirname, "..", "..", "storage", "screenshots")
@@ -38,39 +40,6 @@ function scheduleBrowserIdleClose() {
     }
   }, 60_000);
   if (typeof browserIdleTimer.unref === "function") browserIdleTimer.unref();
-}
-
-function sanitizeSegment(value, fallback) {
-  if (!value) return fallback;
-  const cleaned = String(value)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9-_]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-  return (cleaned || fallback).slice(0, 80);
-}
-
-function buildCorsOptions(env = process.env) {
-  const configured = String(env.CORS_ORIGIN || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const allowed =
-    configured.length > 0
-      ? configured
-      : env.NODE_ENV === "production"
-        ? []
-        : ["http://localhost:3000", "http://127.0.0.1:3000"];
-
-  return {
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (allowed.includes(origin)) return callback(null, true);
-      return callback(null, false);
-    },
-    credentials: false,
-  };
 }
 
 function createApp({
@@ -100,21 +69,8 @@ function createApp({
   app.use(cors(buildCorsOptions(process.env)));
   app.use(express.json({ limit: "256kb" }));
 
-  // shortcut: in-memory rate limiter for single-instance free tier; move to shared store if horizontally scaled
-  const loginLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 30,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { message: "Terlalu banyak percobaan login. Coba lagi nanti." },
-  });
-  const screenshotLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    limit: 10,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { message: "Terlalu banyak permintaan screenshot. Tunggu sebentar." },
-  });
+  const loginLimiter = createLoginLimiter();
+  const screenshotLimiter = createScreenshotLimiter();
 
   // ==========================================
   // API ROUTES
@@ -154,8 +110,8 @@ function createApp({
       res.set("Cache-Control", "no-store, no-cache, must-revalidate");
       res.set("Pragma", "no-cache");
 
-      const opdFolder = sanitizeSegment(req.query.opdCode, "misc");
-      const fileName = sanitizeSegment(req.query.appName, "aplikasi") + ".webp";
+      const opdFolder = sanitizeSegment(req.query.opdCode, "misc", 80);
+      const fileName = sanitizeSegment(req.query.appName, "aplikasi", 80) + ".webp";
       const targetDir = path.resolve(SCREENSHOTS_ROOT, opdFolder);
       const targetPath = path.resolve(targetDir, fileName);
       if (!targetPath.startsWith(SCREENSHOTS_ROOT + path.sep)) {

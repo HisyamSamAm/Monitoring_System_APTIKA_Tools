@@ -8,7 +8,7 @@ const {
   createScreenshotStorage,
   signScreenshotUrl,
   verifyScreenshotSignature,
-} = require("../src/storage/screenshotStorage");
+} = require("../src/shared/storage/screenshotStorage");
 const monitoringWorker = require("../workers/monitoringWorker");
 
 test("local screenshotStorage saves, reads, deletes WebP files and blocks path traversal", async (t) => {

@@ -1,5 +1,5 @@
 require("dotenv").config();
-const defaultPrisma = require("../src/db/prisma");
+const defaultPrisma = require("../src/shared/db/prisma");
 
 const PRIVATE_IP_RE = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 

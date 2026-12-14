@@ -1,5 +1,5 @@
-const prisma = require("../src/db/prisma");
-const { createScreenshotStorage } = require("../src/storage/screenshotStorage");
+const prisma = require("../src/shared/db/prisma");
+const { createScreenshotStorage } = require("../src/shared/storage/screenshotStorage");
 
 const ALLOWED_SCREENSHOT_RETENTION_DAYS = [14, 30];
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000; // Setiap 6 jam

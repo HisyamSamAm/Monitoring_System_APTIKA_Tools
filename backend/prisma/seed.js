@@ -1,4 +1,4 @@
-const prisma = require('../src/db/prisma');
+const prisma = require('../src/shared/db/prisma');
 const bcrypt = require('bcryptjs');
 
 async function main() {

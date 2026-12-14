@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
-const prisma = require("../db/prisma");
-const { authenticateToken } = require("../middlewares/auth");
-const { authorizeRoles } = require("../middlewares/rbac");
+const prisma = require("../shared/db/prisma");
+const { authenticateToken } = require("../shared/middlewares/auth");
+const { authorizeRoles } = require("../shared/middlewares/rbac");
 
 // GET /api/notifications
 router.get("/", authenticateToken, async (_req, res, next) => {

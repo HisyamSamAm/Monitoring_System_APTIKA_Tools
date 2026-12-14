@@ -1,5 +1,5 @@
-const prisma = require("../db/prisma");
-const { signScreenshotUrl } = require("../storage/screenshotStorage");
+const prisma = require("../shared/db/prisma");
+const { signScreenshotUrl } = require("../shared/storage/screenshotStorage");
 const { recordAuditLog } = require("../routes/audit.routes");
 
 function parseIntId(raw) {

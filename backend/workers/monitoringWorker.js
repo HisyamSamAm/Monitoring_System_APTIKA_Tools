@@ -1,7 +1,7 @@
 const sharp = require("sharp");
-const prisma = require("../src/db/prisma");
-const { assertSafeTargetUrl } = require("../src/security/urlGuard");
-const { createScreenshotStorage } = require("../src/storage/screenshotStorage");
+const prisma = require("../src/shared/db/prisma");
+const { assertSafeTargetUrl } = require("../src/shared/security/urlGuard");
+const { createScreenshotStorage } = require("../src/shared/storage/screenshotStorage");
 
 const INTERVAL_HOURS = Number.parseInt(process.env.SCREENSHOT_INTERVAL_HOURS || "24", 10) || 24;
 const INTERVAL_MS = INTERVAL_HOURS * 60 * 60 * 1000;

@@ -1,7 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const prisma = require("../db/prisma");
-const { normalizeRoleKey, getJwtSecret } = require("../middlewares/auth");
+const prisma = require("../shared/db/prisma");
+const { normalizeRoleKey, getJwtSecret } = require("../shared/middlewares/auth");
 
 function formatUserResponse(user) {
   const roleName = user.role?.name || "PIMPINAN";

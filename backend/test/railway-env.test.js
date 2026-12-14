@@ -3,7 +3,7 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const test = require("node:test");
 
-const preload = path.join(__dirname, "../src/db/railway-env.js");
+const preload = path.join(__dirname, "../src/shared/db/railway-env.js");
 
 function runWithRailwayEnv(databaseUrl) {
   return spawnSync(process.execPath, ["--require", preload, "-p", "process.env.DATABASE_URL"], {

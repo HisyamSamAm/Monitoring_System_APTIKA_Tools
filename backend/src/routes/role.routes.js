@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
-const prisma = require("../db/prisma");
-const { authenticateToken, normalizeRoleKey } = require("../middlewares/auth");
-const { authorizeRoles } = require("../middlewares/rbac");
+const prisma = require("../shared/db/prisma");
+const { authenticateToken, normalizeRoleKey } = require("../shared/middlewares/auth");
+const { authorizeRoles } = require("../shared/middlewares/rbac");
 
 const PERMISSIONS_BY_ROLE = {
   super_admin: ["Akses Penuh Sistem", "Kelola User & Role", "Kelola Aplikasi & Interval", "Kelola Status Aktif/Non-Aktif", "Kelola Integrasi & Retensi"],

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const DEFAULT_SCREENSHOTS_DIR = path.resolve(
-  process.env.SCREENSHOTS_DIR || path.join(__dirname, "..", "..", "..", "storage", "screenshots")
+  process.env.SCREENSHOTS_DIR || path.join(__dirname, "..", "..", "..", "..", "storage", "screenshots")
 );
 
 function normalizeRelativeKey(relativeKey) {

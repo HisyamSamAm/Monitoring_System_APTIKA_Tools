@@ -29,7 +29,7 @@ ENV NODE_ENV=production \
     PORT=3001 \
     SCREENSHOTS_ENABLED=false \
     SCREENSHOTS_DIR=/data/screenshots \
-    NODE_OPTIONS=--require=/app/src/db/railway-env.js
+    NODE_OPTIONS=--require=/app/src/shared/db/railway-env.js
 
 USER node
 EXPOSE 3001
