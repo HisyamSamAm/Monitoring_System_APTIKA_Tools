@@ -1,0 +1,139 @@
+"use client";
+
+import { useState } from "react";
+import { Bell, CheckCircle2, RefreshCcw, Loader2, ChevronDown } from "lucide-react";
+import { cn } from "@/shared/lib/utils";
+import { useAuth } from "@/shared/lib/auth-context";
+import { useMonitoringData } from "@/shared/lib/monitoring-store";
+import { EmptyState } from "@/shared/components/ui/EmptyState";
+
+const SEVERITY_DOT: Record<string, string> = {
+  critical: "bg-status-offline",
+  warning: "bg-status-warning",
+  success: "bg-status-online",
+  info: "bg-brand",
+};
+
+export function NotificationsView() {
+  const { isExecutive } = useAuth();
+  const { notifications, unreadCount, isLoading, refreshAll, markNotificationRead } = useMonitoringData();
+  const [visibleCount, setVisibleCount] = useState(15);
+
+  const markAsRead = async (id: string) => {
+    if (isExecutive) return;
+    try {
+      await markNotificationRead(id);
+    } catch (err) {
+      console.error("Gagal menandai dibaca:", err);
+    }
+  };
+
+  const visibleNotifications = notifications.slice(0, visibleCount);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-border shadow-sm">
+        <div>
+          <h2 className="text-sm font-bold text-ink">Kotak Masuk Notifikasi</h2>
+          <p className="text-xs text-ink/50 mt-0.5">
+            {unreadCount > 0 ? `${unreadCount} notifikasi belum dibaca dari ${notifications.length} total` : "Semua notifikasi telah dibaca"}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {!isExecutive && unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={() => markAsRead("all")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-soft text-brand font-semibold rounded-lg hover:bg-brand/20 transition text-xs"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" /> Tandai Semua Dibaca
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setVisibleCount(15);
+              refreshAll();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border bg-canvas text-ink/70 font-semibold rounded-lg hover:bg-border transition text-xs"
+          >
+            <RefreshCcw className="w-3.5 h-3.5" /> Segarkan
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center items-center py-12 bg-white rounded-xl border border-border text-xs text-ink/50 gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-brand" /> Memuat daftar notifikasi...
+        </div>
+      ) : notifications.length === 0 ? (
+        <EmptyState title="Tidak ada notifikasi" description="Kotak masuk Anda bersih dari pemberitahuan status Non-Aktif." icon={Bell} />
+      ) : (
+        <div className="bg-white rounded-xl border border-border shadow-sm flex flex-col overflow-hidden">
+          <div className="divide-y divide-border/60 max-h-[600px] overflow-y-auto">
+            {visibleNotifications.map((n, idx) => {
+              const safeSeverity = n?.severity && SEVERITY_DOT[n.severity] ? n.severity : "info";
+
+              let displayTitle = (!n?.title || n.title === "undefined" || n.title === "null") ? "Peringatan Sistem" : n.title;
+
+              if (displayTitle === "Peringatan Sistem" && n?.message?.includes("terdeteksi DOWN")) {
+                displayTitle = n.message
+                  .replace("Peringatan: Aplikasi ", "")
+                  .replace(" terdeteksi DOWN.", "");
+              }
+
+              return (
+                <div
+                  key={n?.id ? String(n.id) : `notif-${idx}`}
+                  className={cn(
+                    "p-4 flex items-start justify-between gap-4 transition-colors",
+                    !n?.isRead ? "bg-brand-soft/20" : "hover:bg-canvas/40"
+                  )}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className={cn("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", SEVERITY_DOT[safeSeverity])} />
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs font-bold text-ink">{displayTitle}</p>
+
+                        {!n?.isRead && (
+                          <span className="bg-brand text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Baru</span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-ink/75 leading-relaxed">{n?.message || "Tidak ada detail pesan."}</p>
+                      <p className="text-[10px] text-ink/40 font-mono">{n?.timestamp || "Waktu tidak diketahui"}</p>
+                    </div>
+                  </div>
+
+                  {!isExecutive && !n?.isRead && (
+                    <button
+                      type="button"
+                      onClick={() => markAsRead(n?.id)}
+                      className="shrink-0 text-[11px] font-semibold text-brand hover:underline whitespace-nowrap pt-1"
+                    >
+                      Tandai Dibaca
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {visibleCount < notifications.length && (
+            <div className="p-3 border-t border-border bg-canvas/30 text-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 15)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark hover:underline transition"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+                Tampilkan lebih banyak ({notifications.length - visibleCount} tersisa)
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
