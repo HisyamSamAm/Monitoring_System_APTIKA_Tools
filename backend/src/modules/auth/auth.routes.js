@@ -1,8 +1,9 @@
 const express = require("express");
+const { login, me, register } = require("./auth.controller");
+const { authenticateToken } = require("../../shared/middlewares/auth");
+const { authorizeRoles } = require("../../shared/middlewares/rbac");
+
 const router = express.Router();
-const { login, me, register } = require("../controllers/auth.controller");
-const { authenticateToken } = require("../shared/middlewares/auth");
-const { authorizeRoles } = require("../shared/middlewares/rbac");
 
 router.post("/login", login);
 router.get("/me", authenticateToken, me);
