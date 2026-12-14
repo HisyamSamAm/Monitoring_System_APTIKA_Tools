@@ -4,7 +4,7 @@ const bcrypt = require("bcryptjs");
 const prisma = require("../shared/db/prisma");
 const { authenticateToken, normalizeRoleKey } = require("../shared/middlewares/auth");
 const { authorizeRoles } = require("../shared/middlewares/rbac");
-const { recordAuditLog } = require("./audit.routes");
+const { recordAuditLog } = require("../modules/audit/audit.service");
 
 const ROLE_KEY_TO_DB_NAME = {
   super_admin: "ADMIN",

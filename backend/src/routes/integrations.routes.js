@@ -5,7 +5,7 @@ const { authenticateToken } = require("../shared/middlewares/auth");
 const { authorizeRoles } = require("../shared/middlewares/rbac");
 const { assertSafeTargetUrl } = require("../shared/security/urlGuard");
 const { createWhatsAppNotifier } = require("../shared/notifier/whatsappNotifier");
-const { recordAuditLog } = require("./audit.routes");
+const { recordAuditLog } = require("../modules/audit/audit.service");
 const prisma = require("../shared/db/prisma");
 
 const waNotifier = createWhatsAppNotifier();

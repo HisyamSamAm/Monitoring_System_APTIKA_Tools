@@ -1,6 +1,6 @@
 const prisma = require("../shared/db/prisma");
 const { signScreenshotUrl } = require("../shared/storage/screenshotStorage");
-const { recordAuditLog } = require("../routes/audit.routes");
+const { recordAuditLog } = require("../modules/audit/audit.service");
 
 function parseIntId(raw) {
   const n = Number.parseInt(String(raw), 10);

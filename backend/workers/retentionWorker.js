@@ -1,33 +1,13 @@
 const prisma = require("../src/shared/db/prisma");
 const { createScreenshotStorage } = require("../src/shared/storage/screenshotStorage");
+const { ALLOWED_SCREENSHOT_RETENTION_DAYS } = require("../src/config/constants");
+const { getSettings } = require("../src/modules/settings/settings.service");
 
-const ALLOWED_SCREENSHOT_RETENTION_DAYS = [14, 30];
 const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000; // Setiap 6 jam
 let isRunning = false;
 
 async function getEffectiveRetentionPolicy(db = prisma, env = process.env) {
-  let settingsMap = new Map();
-  try {
-    if (db.systemSetting && typeof db.systemSetting.findMany === "function") {
-      const rows = await db.systemSetting.findMany();
-      settingsMap = new Map(rows.map((r) => [r.key, r.value]));
-    }
-  } catch {
-    // Fallback cleanly to env vars if system_settings unavailable
-  }
-
-  const rawDays = Number.parseInt(
-    settingsMap.get("screenshot_retention_days") || env.SCREENSHOT_RETENTION_DAYS || "14",
-    10
-  );
-  const screenshotRetentionDays = ALLOWED_SCREENSHOT_RETENTION_DAYS.includes(rawDays) ? rawDays : 14;
-
-  const rawHours = Number.parseInt(
-    settingsMap.get("log_retention_hours") || env.LOG_RETENTION_HOURS || "72",
-    10
-  );
-  const logRetentionHours = Number.isInteger(rawHours) && rawHours >= 12 && rawHours <= 720 ? rawHours : 72;
-
+  const { screenshotRetentionDays, logRetentionHours } = await getSettings(db, env);
   return { screenshotRetentionDays, logRetentionHours };
 }
 
