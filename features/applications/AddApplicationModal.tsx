@@ -182,84 +182,87 @@ export function AddApplicationModal({
         : "-- Pilih Perangkat Daerah --";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-y-auto max-h-[92vh]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
-          <h2 className="text-base font-bold text-slate-800">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-card border border-subtle bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-hairline bg-surface-muted px-6 py-4">
+          <h2 className="text-base font-bold text-ink">
             {isEditing ? "Edit Pengaturan Website" : "Tambah Website Baru"}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-600 rounded-lg transition"
+            aria-label="Tutup dialog"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface hover:text-ink"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4 p-6">
           {error && (
-            <div className="p-3 bg-red-50 text-red-600 text-xs rounded-lg border border-red-200">
+            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C] dark:border-[#7F1D1D]/60 dark:bg-[#2A1418] dark:text-[#FCA5A5]">
               {error}
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="mb-1 block text-xs font-semibold text-ink">
               Nama Aplikasi / Layanan
             </label>
             <div className="relative">
-              <Server className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+              <Server className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Misal: Portal Diskominfo"
-                className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:border-teal-500 outline-none"
+                className="w-full rounded-xl border border-subtle bg-surface-muted py-2 pl-9 pr-4 text-xs text-ink outline-none focus:border-brand focus:bg-surface"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">URL Website</label>
+            <label className="mb-1 block text-xs font-semibold text-ink">URL Website</label>
             <div className="relative">
-              <Globe className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+              <Globe className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-muted" />
               <input
                 type="url"
                 required
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://diskominfo.jabarprov.go.id"
-                className="w-full pl-9 pr-4 py-2 text-xs border border-slate-200 rounded-xl focus:border-teal-500 outline-none"
+                className="w-full rounded-xl border border-subtle bg-surface-muted py-2 pl-9 pr-4 text-xs text-ink outline-none focus:border-brand focus:bg-surface"
               />
             </div>
           </div>
 
           {!isEditing && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="mb-1 block text-xs font-semibold text-ink">
                 Perangkat Daerah (OPD)
               </label>
               <div className="relative">
                 <div
-                  className="flex items-center w-full pl-9 pr-8 py-2 text-xs border border-slate-200 rounded-xl cursor-pointer bg-white hover:border-teal-400"
+                  className="flex w-full cursor-pointer items-center rounded-xl border border-subtle bg-surface-muted py-2 pl-9 pr-8 text-xs hover:border-brand/60"
                   onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                 >
-                  <Building2 className="absolute left-3 w-4 h-4 text-slate-400" />
-                  <span className="block truncate text-slate-700 font-medium">
-                    {selectedOpdLabel}
-                  </span>
-                  <ChevronDown className="absolute right-3 w-4 h-4 text-slate-400" />
+                  <Building2 className="pointer-events-none absolute left-3 h-4 w-4 text-ink-muted" />
+                  <span className="block truncate font-medium text-ink">{selectedOpdLabel}</span>
+                  <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-ink-muted" />
                 </div>
 
                 {isDropdownOpen && (
-                  <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-52 overflow-y-auto py-1">
+                  <div className="absolute z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-2xl border border-subtle bg-surface py-1 shadow-xl">
                     {opdList.map((opd) => (
                       <button
                         key={opd.code}
                         type="button"
-                        className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-teal-50 truncate"
+                        className="w-full truncate px-3 py-2 text-left text-xs text-ink hover:bg-surface-muted"
                         onClick={() => {
                           setDepartmentCode(opd.code);
                           setIsCustomOpd(false);
@@ -269,10 +272,10 @@ export function AddApplicationModal({
                         <span className="font-bold">{opd.code.toUpperCase()}</span> - {opd.name}
                       </button>
                     ))}
-                    <div className="h-px bg-slate-100 my-1" />
+                    <div className="my-1 h-px bg-hairline" />
                     <button
                       type="button"
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-teal-600 hover:bg-teal-50"
+                      className="w-full px-3 py-2 text-left text-xs font-semibold text-brand hover:bg-surface-muted"
                       onClick={() => {
                         setDepartmentCode("");
                         setIsCustomOpd(true);
@@ -292,15 +295,15 @@ export function AddApplicationModal({
                   value={departmentCode}
                   onChange={(e) => setDepartmentCode(e.target.value)}
                   placeholder="Ketik kode OPD baru (contoh: disdik, bapenda)"
-                  className="mt-2 w-full px-3 py-2 text-xs border border-teal-200 bg-teal-50/30 rounded-xl outline-none uppercase"
+                  className="mt-2 w-full rounded-xl border border-brand/40 bg-brand/5 px-3 py-2 text-xs uppercase text-ink outline-none focus:border-brand"
                 />
               )}
             </div>
           )}
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-              <Timer className="w-3.5 h-3.5 text-teal-600" />
+          <div className="space-y-2 rounded-2xl border border-hairline bg-surface-muted/70 p-3.5">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Timer className="h-3.5 w-3.5 text-brand" />
               Interval Pengecekan (detik)
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -313,10 +316,10 @@ export function AddApplicationModal({
                     setIntervalTouched(true);
                     intervalTouchedRef.current = true;
                   }}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
                     intervalSeconds === preset.value
-                      ? "bg-teal-600 text-white border-teal-600"
-                      : "bg-white text-slate-600 border-slate-200 hover:border-teal-400"
+                      ? "border-brand bg-brand text-white"
+                      : "border-subtle bg-surface text-ink-secondary hover:border-brand/50"
                   }`}
                 >
                   {preset.label}
@@ -335,18 +338,17 @@ export function AddApplicationModal({
                 setIntervalTouched(true);
                 intervalTouchedRef.current = true;
               }}
-              className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 bg-white rounded-lg focus:border-teal-500 outline-none"
+              className="w-full rounded-xl border border-subtle bg-surface px-3 py-1.5 font-mono text-xs text-ink outline-none focus:border-brand"
             />
-            <p className="text-[10px] text-slate-500">
-              Rentang diizinkan: 30 detik s/d 86.400 detik (24 jam). Default: {defaultIntervalHint} detik.
+            <p className="text-[10px] text-ink-muted">
+              Rentang diizinkan: 30 detik s/d 86.400 detik (24 jam). Default: {defaultIntervalHint}{" "}
+              detik.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Target SLA (%)
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-ink">Target SLA (%)</label>
               <input
                 type="number"
                 min={90}
@@ -358,11 +360,11 @@ export function AddApplicationModal({
                   setSlaTouched(true);
                   slaTouchedRef.current = true;
                 }}
-                className="w-full px-3 py-1.5 text-xs font-mono border border-slate-200 rounded-lg focus:border-teal-500 outline-none"
+                className="w-full rounded-xl border border-subtle bg-surface-muted px-3 py-1.5 font-mono text-xs text-ink outline-none focus:border-brand focus:bg-surface"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="mb-1 block text-xs font-semibold text-ink">
                 Keyword Wajib (opsional)
               </label>
               <input
@@ -371,22 +373,22 @@ export function AddApplicationModal({
                 value={expectedKeyword}
                 onChange={(e) => setExpectedKeyword(e.target.value)}
                 placeholder="Misal: Jawa Barat"
-                className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:border-teal-500 outline-none"
+                className="w-full rounded-xl border border-subtle bg-surface-muted px-3 py-1.5 text-xs text-ink outline-none focus:border-brand focus:bg-surface"
               />
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 text-xs text-slate-700">
-            <label className="flex items-center gap-2 cursor-pointer">
+          <div className="flex flex-col gap-2 text-xs text-ink-secondary">
+            <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={followRedirects}
                 onChange={(e) => setFollowRedirects(e.target.checked)}
-                className="rounded accent-teal-600"
+                className="rounded accent-brand"
               />
               Ikuti redirect internal (otomatis berhenti aman pada redirect SSO/login)
             </label>
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={isMaintenance}
@@ -397,20 +399,20 @@ export function AddApplicationModal({
             </label>
           </div>
 
-          <div className="pt-2 flex gap-3">
+          <div className="flex gap-3 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+              className="flex-1 rounded-full border border-subtle bg-surface-muted px-4 py-2 text-xs font-semibold text-ink-secondary transition hover:bg-surface"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={isLoading || (!isEditing && !departmentCode)}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition disabled:opacity-70"
+              className="flex flex-1 items-center justify-center gap-2 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-70"
             >
-              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               {isLoading ? "Menyimpan..." : isEditing ? "Simpan Perubahan" : "Simpan Aplikasi"}
             </button>
           </div>

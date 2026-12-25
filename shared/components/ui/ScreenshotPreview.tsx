@@ -35,18 +35,18 @@ export function ScreenshotPreview({
 
   if (compact) {
     return (
-      <div className="overflow-hidden rounded-lg border border-border bg-canvas">
+      <div className="overflow-hidden rounded-xl border border-subtle bg-surface-muted">
         {resolvedSrc && !failed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={resolvedSrc}
             alt={alt}
-            className="h-36 w-full object-cover object-top"
+            className="h-44 w-full bg-surface object-cover object-top"
             onError={() => setFailed(true)}
           />
         ) : (
-          <div className="flex h-36 flex-col items-center justify-center p-3 text-ink/50">
-            <ImageIcon className="mb-1.5 h-6 w-6 opacity-50" aria-hidden="true" />
+          <div className="flex h-44 flex-col items-center justify-center p-4 text-ink-muted">
+            <ImageIcon className="mb-2 h-6 w-6 opacity-50" aria-hidden="true" />
             <span className="text-[11px] font-medium">Tangkapan layar belum tersedia</span>
           </div>
         )}
@@ -56,23 +56,23 @@ export function ScreenshotPreview({
 
   return (
     <section>
-      <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-ink">
+      <h4 className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
         <ImageIcon className="h-4 w-4 text-brand" aria-hidden="true" />
         {title}
       </h4>
-      <div className="overflow-hidden rounded-xl border border-border bg-canvas">
+      <div className="overflow-hidden rounded-2xl border border-subtle bg-surface-muted">
         {resolvedSrc && !failed ? (
-          <div className="flex justify-center p-2">
+          <div className="flex justify-center p-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={resolvedSrc}
               alt={alt}
-              className="max-h-64 max-w-full rounded-md border border-border bg-white object-contain"
+              className="max-h-64 max-w-full rounded-xl border border-subtle bg-surface object-contain"
               onError={() => setFailed(true)}
             />
           </div>
         ) : (
-          <div className="flex min-h-32 flex-col items-center justify-center p-4 text-ink/60">
+          <div className="flex min-h-32 flex-col items-center justify-center p-4 text-ink-muted">
             <ImageIcon className="mb-2 h-8 w-8 opacity-50" aria-hidden="true" />
             <span className="text-xs font-medium">Arsip tangkapan layar belum tersedia</span>
           </div>

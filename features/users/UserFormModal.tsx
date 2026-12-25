@@ -56,7 +56,8 @@ export function UserFormModal({ editingUser, opdOptions, onClose, onSave }: User
   const validate = () => {
     const e: typeof errors = {};
     if (!form.name.trim()) e.name = "Nama wajib diisi";
-    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = "Email tidak valid";
+    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
+      e.email = "Email tidak valid";
     if (!form.username.trim()) e.username = "Username wajib diisi";
     if (!editingUser && form.password.trim().length < 8) {
       e.password = "Kata sandi awal minimal 8 karakter";
@@ -97,96 +98,113 @@ export function UserFormModal({ editingUser, opdOptions, onClose, onSave }: User
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between border-b border-border px-5 py-3.5 bg-canvas/60">
-          <h3 className="text-sm font-bold text-ink">{editingUser ? "Edit Pengguna" : "Tambah Pengguna Baru"}</h3>
+      <div className="w-full max-w-lg overflow-hidden rounded-card border border-subtle bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-hairline bg-surface-muted px-5 py-3.5">
+          <h3 className="text-sm font-bold text-ink">
+            {editingUser ? "Edit Pengguna" : "Tambah Pengguna Baru"}
+          </h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-ink/40 hover:text-ink hover:bg-border/60 rounded-lg transition"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface hover:text-ink"
             aria-label="Tutup"
           >
-            <X className="w-5 h-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+        <form onSubmit={handleSubmit} className="space-y-4 p-5 text-xs">
           {submitError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C] dark:border-[#7F1D1D]/50 dark:bg-[#2A1418] dark:text-[#FCA5A5]">
               {submitError}
             </div>
           )}
           <div>
-            <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Nama Lengkap *</label>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              Nama Lengkap *
+            </label>
             <input
               type="text"
               value={form.name}
               onChange={(e) => setField("name", e.target.value)}
               placeholder="Mis. Dr. Hendra Wijaya, S.Kom., M.T."
               className={cn(
-                "w-full rounded-lg border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand",
-                errors.name ? "border-red-400" : "border-border"
+                "w-full rounded-xl border bg-surface-muted px-3 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:ring-1 focus:ring-brand",
+                errors.name ? "border-status-offline" : "border-subtle"
               )}
             />
-            {errors.name && <p className="text-red-500 text-[10px] mt-1">{errors.name}</p>}
+            {errors.name && <p className="mt-1 text-[10px] text-status-offline">{errors.name}</p>}
           </div>
 
           <div>
-            <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Email *</label>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              Email *
+            </label>
             <input
               type="email"
               value={form.email}
               onChange={(e) => setField("email", e.target.value)}
               placeholder="nama@jabarprov.go.id"
               className={cn(
-                "w-full rounded-lg border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand",
-                errors.email ? "border-red-400" : "border-border"
+                "w-full rounded-xl border bg-surface-muted px-3 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:ring-1 focus:ring-brand",
+                errors.email ? "border-status-offline" : "border-subtle"
               )}
             />
-            {errors.email && <p className="text-red-500 text-[10px] mt-1">{errors.email}</p>}
+            {errors.email && <p className="mt-1 text-[10px] text-status-offline">{errors.email}</p>}
           </div>
 
           <div>
-            <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Username *</label>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              Username *
+            </label>
             <input
               type="text"
               value={form.username}
               onChange={(e) => setField("username", e.target.value)}
               placeholder="nama.lengkap"
               className={cn(
-                "w-full rounded-lg border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand",
-                errors.username ? "border-red-400" : "border-border"
+                "w-full rounded-xl border bg-surface-muted px-3 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:ring-1 focus:ring-brand",
+                errors.username ? "border-status-offline" : "border-subtle"
               )}
             />
-            {errors.username && <p className="text-red-500 text-[10px] mt-1">{errors.username}</p>}
+            {errors.username && (
+              <p className="mt-1 text-[10px] text-status-offline">{errors.username}</p>
+            )}
           </div>
 
           <div>
-            <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
               {editingUser ? "Kata Sandi Baru (Opsional)" : "Kata Sandi Awal *"}
             </label>
             <input
               type="password"
+              autoComplete="new-password"
               value={form.password}
               onChange={(e) => setField("password", e.target.value)}
-              placeholder={editingUser ? "Biarkan kosong jika tidak diganti" : "Minimal 8 karakter"}
+              placeholder={
+                editingUser ? "Biarkan kosong jika tidak diganti" : "Minimal 8 karakter"
+              }
               className={cn(
-                "w-full rounded-lg border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand",
-                errors.password ? "border-red-400" : "border-border"
+                "w-full rounded-xl border bg-surface-muted px-3 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:ring-1 focus:ring-brand",
+                errors.password ? "border-status-offline" : "border-subtle"
               )}
             />
-            {errors.password && <p className="text-red-500 text-[10px] mt-1">{errors.password}</p>}
+            {errors.password && (
+              <p className="mt-1 text-[10px] text-status-offline">{errors.password}</p>
+            )}
           </div>
 
           <div>
-            <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Role / Hak Akses</label>
+            <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              Role / Hak Akses
+            </label>
             <div className="relative">
               <select
                 value={form.role}
@@ -196,7 +214,7 @@ export function UserFormModal({ editingUser, opdOptions, onClose, onSave }: User
                   setField("role", nextRole);
                   setField("roleLabel", opt?.label || "");
                 }}
-                className="w-full appearance-none rounded-lg border border-border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
+                className="w-full cursor-pointer appearance-none rounded-xl border border-subtle bg-surface-muted px-3 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:ring-1 focus:ring-brand"
               >
                 {ROLE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -204,13 +222,15 @@ export function UserFormModal({ editingUser, opdOptions, onClose, onSave }: User
                   </option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-3 top-2.5 h-3.5 w-3.5 text-ink/40 pointer-events-none" />
+              <ChevronDown className="pointer-events-none absolute right-3 top-2.5 h-3.5 w-3.5 text-ink-muted" />
             </div>
           </div>
 
           {(form.role === "admin_opd" || form.role === "executive") && (
             <div>
-              <label className="block font-bold text-ink/60 uppercase tracking-wider text-[10px] mb-1.5">Perangkat Daerah (OPD)</label>
+              <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Perangkat Daerah (OPD)
+              </label>
               <div className="relative">
                 <select
                   value={form.opdCode}
@@ -219,7 +239,7 @@ export function UserFormModal({ editingUser, opdOptions, onClose, onSave }: User
                     setField("opdCode", e.target.value);
                     setField("opdName", opd?.name || "");
                   }}
-                  className="w-full appearance-none rounded-lg border border-border px-3 py-2 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-brand cursor-pointer"
+                  className="w-full cursor-pointer appearance-none rounded-xl border border-subtle bg-surface-muted px-3 py-2 text-xs text-ink focus:bg-surface focus:outline-none focus:ring-1 focus:ring-brand"
                 >
                   <option value="">-- Pilih OPD --</option>
                   {opdOptions.map((o) => (
@@ -228,42 +248,52 @@ export function UserFormModal({ editingUser, opdOptions, onClose, onSave }: User
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="absolute right-3 top-2.5 h-3.5 w-3.5 text-ink/40 pointer-events-none" />
+                <ChevronDown className="pointer-events-none absolute right-3 top-2.5 h-3.5 w-3.5 text-ink-muted" />
               </div>
             </div>
           )}
 
           <div className="flex items-center justify-between pt-1">
-            <label className="font-bold text-ink/60 uppercase tracking-wider text-[10px]">Status Pengguna</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+              Status Pengguna
+            </label>
             <button
               type="button"
               onClick={() => setField("isActive", !form.isActive)}
               className={cn(
-                "flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors",
+                "flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
                 form.isActive
-                  ? "bg-emerald-100 border-emerald-200 text-emerald-800"
-                  : "bg-slate-100 border-slate-200 text-slate-600"
+                  ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D] dark:border-[#065F46]/50 dark:bg-[#0F261F] dark:text-[#6EE7B7]"
+                  : "border-subtle bg-surface-muted text-ink-secondary"
               )}
             >
-              {form.isActive ? <UserCheck className="h-3.5 w-3.5" /> : <UserX className="h-3.5 w-3.5" />}
+              {form.isActive ? (
+                <UserCheck className="h-3.5 w-3.5" />
+              ) : (
+                <UserX className="h-3.5 w-3.5" />
+              )}
               {form.isActive ? "Aktif" : "Nonaktif"}
             </button>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          <div className="flex items-center justify-end gap-2 border-t border-hairline pt-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-border text-xs font-semibold text-ink hover:bg-canvas"
+              className="rounded-full border border-subtle bg-surface-muted px-4 py-2 text-xs font-semibold text-ink hover:bg-surface"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand/90 transition disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
             >
-              {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+              {isSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
               {isSaving ? "Menyimpan..." : "Simpan Pengguna"}
             </button>
           </div>

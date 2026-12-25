@@ -68,21 +68,21 @@ export function UptimeList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-white p-3 shadow-sm">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink/40 pointer-events-none" />
+      <div className="flex flex-wrap items-center gap-3 rounded-card bg-surface p-3.5 shadow-soft dark:border dark:border-subtle">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
             placeholder="Cari layanan, instansi, atau URL..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-lg border border-border bg-canvas py-1.5 pl-8 pr-8 text-xs text-ink placeholder:text-ink/40 focus:border-brand focus:outline-none"
+            className="w-full rounded-full border border-subtle bg-surface-muted py-2 pl-9 pr-8 text-xs text-ink placeholder:text-ink-muted transition-colors focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-2 text-ink/40 hover:text-ink p-0.5 rounded-full hover:bg-slate-200/60 transition"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-ink-muted transition hover:bg-surface hover:text-ink"
               title="Hapus pencarian"
             >
               <XIcon className="h-3.5 w-3.5" />
@@ -90,23 +90,22 @@ export function UptimeList() {
           )}
         </div>
 
-        <div className="flex rounded-lg border border-border overflow-hidden">
+        <div className="flex items-center gap-1 rounded-full border border-hairline bg-surface-muted p-1">
           {[
             { k: "all", l: "Semua" },
             { k: "online", l: "Online" },
             { k: "warning", l: "Warning" },
             { k: "offline", l: "Offline" },
-          ].map((tab, idx) => (
+          ].map((tab) => (
             <button
               key={tab.k}
               type="button"
               onClick={() => setStatusFilter(tab.k)}
               className={cn(
-                "px-3 py-1.5 text-xs font-medium transition-colors",
-                idx > 0 && "border-l border-border",
+                "rounded-full px-3 py-1 text-xs font-medium transition-colors",
                 statusFilter === tab.k
-                  ? "bg-brand text-white"
-                  : "bg-white text-ink/60 hover:bg-canvas"
+                  ? "bg-surface text-ink shadow-sm dark:bg-brand dark:text-white"
+                  : "text-ink-muted hover:text-ink"
               )}
             >
               {tab.l}
@@ -118,18 +117,18 @@ export function UptimeList() {
           <button
             type="button"
             onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 md:px-4 md:py-1.5 text-xs font-semibold rounded-lg shadow-sm transition-colors whitespace-nowrap ml-auto"
+            className="ml-auto flex items-center gap-1.5 whitespace-nowrap rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white shadow-soft transition-opacity hover:opacity-90"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="h-4 w-4" />
             Tambah Website
           </button>
         )}
       </div>
 
-      <div className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
-        <div className="divide-y divide-border/60">
+      <div className="overflow-hidden rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
+        <div className="divide-y divide-hairline">
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-xs text-ink/50">
+            <div className="p-8 text-center text-xs text-ink-muted">
               Data layanan tidak ditemukan.
             </div>
           ) : (
@@ -137,23 +136,23 @@ export function UptimeList() {
               const st = STATUS_VISUAL_CONFIG[service.status];
 
               return (
-                <div key={service.id} className="p-4 hover:bg-canvas/40 transition-colors">
+                <div key={service.id} className="p-4 transition-colors hover:bg-surface-muted/50 sm:px-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", st.dot)} />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-ink">{service.name}</p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          <span className="rounded bg-canvas px-1.5 py-0.5 text-[10px] font-bold text-ink/60 border border-border uppercase">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-full border border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-secondary">
                             {service.opdCode}
                           </span>
-                          <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 border border-slate-200">
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-subtle bg-surface-muted px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-muted">
                             <Timer className="h-2.5 w-2.5" />
                             {service.intervalSeconds}d
                           </span>
                           {service.isWafProtected && (
                             <span
-                              className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200"
+                              className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-[10px] font-bold text-[#1D4ED8] dark:border-[#1E40AF]/50 dark:bg-[#172554]/50 dark:text-[#93C5FD]"
                               title={service.lastCheckReason}
                             >
                               WAF
@@ -163,7 +162,7 @@ export function UptimeList() {
                             href={service.url}
                             target="_blank"
                             rel="noreferrer"
-                            className="flex items-center gap-0.5 font-mono text-[11px] text-brand hover:underline"
+                            className="flex items-center gap-0.5 text-[11px] text-brand hover:underline"
                           >
                             <Globe className="h-3 w-3" />
                             {service.url}
@@ -172,13 +171,13 @@ export function UptimeList() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-4 shrink-0">
+                    <div className="flex shrink-0 items-center gap-4">
                       <div className="text-right">
-                        <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           Respons
                         </p>
-                        <p className="font-mono text-xs font-bold text-ink flex items-center gap-0.5">
-                          <Zap className="h-3 w-3 text-amber-500" />
+                        <p className="flex items-center gap-0.5 font-mono text-xs font-bold text-ink tabular-nums">
+                          <Zap className="h-3 w-3 text-status-warning" />
                           {service.status === "offline"
                             ? "Non-Aktif"
                             : service.currentLatencyMs != null
@@ -187,17 +186,17 @@ export function UptimeList() {
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           SSL
                         </p>
                         <p
                           className={cn(
-                            "font-mono text-xs font-semibold flex items-center gap-0.5",
+                            "flex items-center gap-0.5 font-mono text-xs font-semibold tabular-nums",
                             service.sslStatus === "valid"
-                              ? "text-emerald-700"
+                              ? "text-status-online"
                               : service.sslStatus === "unknown"
-                                ? "text-ink/40"
-                                : "text-amber-600"
+                                ? "text-ink-muted"
+                                : "text-status-warning"
                           )}
                         >
                           {service.sslStatus === "valid" ? (
@@ -209,10 +208,10 @@ export function UptimeList() {
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-[10px] uppercase tracking-wider text-ink/40 font-semibold">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           SLA 30H
                         </p>
-                        <p className="font-mono text-sm font-bold text-ink">
+                        <p className="font-mono text-sm font-bold text-ink tabular-nums">
                           {service.uptime30Days != null
                             ? `${service.uptime30Days.toFixed(2)}%`
                             : "Belum Diukur"}
@@ -236,10 +235,10 @@ export function UptimeList() {
                             });
                             setIsAddModalOpen(true);
                           }}
-                          className="p-2 text-slate-400 hover:text-brand hover:bg-brand/10 rounded-lg transition-colors"
+                          className="rounded-full p-2 text-ink-muted transition-colors hover:bg-brand/10 hover:text-brand"
                           title="Edit Interval & Pengaturan Website"
                         >
-                          <SlidersHorizontal className="w-4 h-4" />
+                          <SlidersHorizontal className="h-4 w-4" />
                         </button>
                       )}
 
@@ -247,10 +246,10 @@ export function UptimeList() {
                         <button
                           type="button"
                           onClick={() => handleDeleteApp(service.id, service.name)}
-                          className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors ml-2"
+                          className="rounded-full p-2 text-ink-muted transition-colors hover:bg-status-offline/10 hover:text-status-offline"
                           title="Hapus Aplikasi"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       )}
                     </div>
@@ -276,7 +275,7 @@ export function UptimeList() {
                             }
                             onMouseLeave={() => setHoveredBar(null)}
                             className={cn(
-                              "flex-1 rounded-sm cursor-pointer transition-opacity hover:opacity-70",
+                              "flex-1 cursor-pointer rounded-sm transition-opacity hover:opacity-70",
                               barClass
                             )}
                             style={{ height: 20 }}
@@ -285,10 +284,10 @@ export function UptimeList() {
                         );
                       })}
                     </div>
-                    <div className="flex justify-between mt-1 text-[10px] text-ink/35">
+                    <div className="mt-1 flex justify-between text-[10px] text-ink-muted">
                       <span>30 hari lalu</span>
                       {hoveredBar?.serviceId === service.id && (
-                        <span className="font-semibold text-brand">
+                        <span className="font-mono font-semibold text-brand">
                           {hoveredBar.date}: {hoveredBar.uptimePercent}%
                         </span>
                       )}

@@ -76,24 +76,24 @@ export function OpdDetailView({ opdCode }: OpdDetailViewProps) {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[320px] items-center justify-center rounded-xl border border-border bg-white">
-        <Loader2 className="w-7 h-7 animate-spin text-teal-600" />
+      <div className="flex min-h-[320px] items-center justify-center rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
+        <Loader2 className="h-7 w-7 animate-spin text-brand" />
       </div>
     );
   }
 
   if (error || !opdMetrics) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-white p-10 text-center text-slate-700">
-        <h2 className="text-lg font-bold mb-1">Perangkat Daerah Tidak Ditemukan</h2>
-        <p className="text-xs text-slate-500 mb-5">
+      <div className="flex flex-col items-center justify-center rounded-card bg-surface p-10 text-center text-ink shadow-soft dark:border dark:border-subtle">
+        <h2 className="mb-1 text-lg font-bold">Perangkat Daerah Tidak Ditemukan</h2>
+        <p className="mb-5 text-xs text-ink-muted">
           {error || `Tidak ada data aplikasi untuk kode OPD (${normalizedCode.toUpperCase()}).`}
         </p>
         <Link
           href="/opd"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-white text-xs font-semibold rounded-lg hover:bg-slate-700 transition"
+          className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="h-3.5 w-3.5" />
           Kembali ke Dashboard OPD
         </Link>
       </div>
@@ -102,83 +102,83 @@ export function OpdDetailView({ opdCode }: OpdDetailViewProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col gap-4 border-b border-hairline pb-5 md:flex-row md:items-center md:justify-between">
         <div>
-          <span className="text-xs font-semibold tracking-wider text-teal-600 uppercase bg-teal-50 px-3 py-1 rounded-full border border-teal-200">
+          <span className="rounded-full bg-brand/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-brand">
             Detail Perangkat Daerah
           </span>
-          <h1 className="text-2xl font-bold text-slate-900 mt-2">{opdMetrics.name}</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Kode OPD: <span className="font-mono text-slate-700 uppercase">{opdMetrics.code}</span>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink">{opdMetrics.name}</h1>
+          <p className="mt-1 text-xs text-ink-muted">
+            Kode OPD: <span className="font-mono uppercase text-ink">{opdMetrics.code}</span>
           </p>
         </div>
         <Link
           href="/opd"
-          className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition shadow-sm"
+          className="inline-flex items-center gap-2 self-start rounded-full border border-subtle bg-surface px-4 py-2 text-xs font-semibold text-ink shadow-soft transition hover:bg-surface-muted md:self-auto"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="h-4 w-4" />
           Kembali ke Dashboard OPD
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle">
+          <div className="mb-2 flex items-center justify-between text-ink-muted">
             <span className="text-xs font-medium uppercase tracking-wider">Total Aplikasi</span>
-            <Server className="w-5 h-5 text-blue-600" />
+            <Server className="h-5 w-5 text-brand" />
           </div>
-          <div className="text-3xl font-bold text-slate-900">{opdMetrics.totalApps}</div>
-          <p className="text-xs text-slate-400 mt-1">Terdaftar di database</p>
+          <div className="text-3xl font-bold text-ink tabular-nums">{opdMetrics.totalApps}</div>
+          <p className="mt-1 text-xs text-ink-muted">Terdaftar di database</p>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
+        <div className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle">
+          <div className="mb-2 flex items-center justify-between text-ink-muted">
             <span className="text-xs font-medium uppercase tracking-wider">Rata-rata Uptime 30H</span>
-            <Activity className="w-5 h-5 text-emerald-600" />
+            <Activity className="h-5 w-5 text-status-online" />
           </div>
           <div
-            className={`text-3xl font-bold ${
+            className={`text-3xl font-bold tabular-nums ${
               opdMetrics.avgUptime == null
-                ? "text-slate-400"
+                ? "text-ink-muted"
                 : opdMetrics.avgUptime < 95
-                  ? "text-red-600"
-                  : "text-emerald-600"
+                  ? "text-status-offline"
+                  : "text-status-online"
             }`}
           >
             {opdMetrics.avgUptime == null ? "Belum Diukur" : `${opdMetrics.avgUptime.toFixed(2)}%`}
           </div>
-          <p className="text-xs text-slate-400 mt-1">Agregasi PostgreSQL 30 hari</p>
+          <p className="mt-1 text-xs text-ink-muted">Agregasi PostgreSQL 30 hari</p>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
+        <div className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle">
+          <div className="mb-2 flex items-center justify-between text-ink-muted">
             <span className="text-xs font-medium uppercase tracking-wider">Rata-rata Latensi</span>
-            <Clock className="w-5 h-5 text-amber-600" />
+            <Clock className="h-5 w-5 text-status-warning" />
           </div>
-          <div className="text-3xl font-bold text-slate-900">
+          <div className="text-3xl font-bold text-ink tabular-nums">
             {opdMetrics.avgLatencyMs == null ? "—" : opdMetrics.avgLatencyMs}{" "}
             {opdMetrics.avgLatencyMs != null && (
-              <span className="text-sm font-normal text-slate-500">ms</span>
+              <span className="text-sm font-normal text-ink-muted">ms</span>
             )}
           </div>
-          <p className="text-xs text-slate-400 mt-1">Waktu respons terakhir</p>
+          <p className="mt-1 text-xs text-ink-muted">Waktu respons terakhir</p>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
+        <div className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle">
+          <div className="mb-2 flex items-center justify-between text-ink-muted">
             <span className="text-xs font-medium uppercase tracking-wider">Layanan Aktif</span>
-            <CheckCircle2 className="w-5 h-5 text-indigo-600" />
+            <CheckCircle2 className="h-5 w-5 text-brand" />
           </div>
-          <div className="text-3xl font-bold text-slate-900">
+          <div className="text-3xl font-bold text-ink tabular-nums">
             {opdMetrics.onlineApps}{" "}
-            <span className="text-sm font-normal text-slate-400">/ {opdMetrics.totalApps}</span>
+            <span className="text-sm font-normal text-ink-muted">/ {opdMetrics.totalApps}</span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" />
+          <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
+            <span className="inline-block h-2 w-2 rounded-full bg-status-online" />
             <span>{opdMetrics.onlineApps} Aktif</span>
             {opdMetrics.offlineApps > 0 && (
               <>
-                <span className="inline-block w-2 h-2 rounded-full bg-red-500 ml-1" />
+                <span className="ml-1 inline-block h-2 w-2 rounded-full bg-status-offline" />
                 <span>{opdMetrics.offlineApps} Non-Aktif</span>
               </>
             )}
@@ -187,143 +187,147 @@ export function OpdDetailView({ opdCode }: OpdDetailViewProps) {
       </div>
 
       <div className="space-y-4">
-        <h2 className="text-base font-bold text-slate-900">
+        <h2 className="text-base font-bold text-ink">
           Daftar Aplikasi &amp; Uptime ({applications.length})
         </h2>
 
-        <div className="space-y-4">
-          {applications.map((app) => {
-            const status = String(app.status || "ONLINE").toUpperCase();
-            const isOffline = status === "OFFLINE" || status === "DOWN" || status === "CRITICAL";
-            const isWarning = status === "WARNING";
-            const statusDotColor = isOffline
-              ? "bg-red-500"
-              : isWarning
-                ? "bg-amber-500"
-                : "bg-emerald-500";
+        <div className="overflow-hidden rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
+          <div className="divide-y divide-hairline">
+            {applications.map((app) => {
+              const status = String(app.status || "ONLINE").toUpperCase();
+              const isOffline = status === "OFFLINE" || status === "DOWN" || status === "CRITICAL";
+              const isWarning = status === "WARNING";
+              const statusDotColor = isOffline
+                ? "bg-status-offline"
+                : isWarning
+                  ? "bg-status-warning"
+                  : "bg-status-online";
 
-            const sslInfo = computeSslInfo(app.sslValidTo);
-            const history = Array.isArray(app.history30d) ? app.history30d : [];
+              const sslInfo = computeSslInfo(app.sslValidTo);
+              const history = Array.isArray(app.history30d) ? app.history30d : [];
 
-            return (
-              <div
-                key={String(app.id)}
-                className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm hover:border-slate-300 transition space-y-3"
-              >
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <span className={`w-2.5 h-2.5 rounded-full mt-1.5 flex-shrink-0 ${statusDotColor}`} />
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900">{app.name}</h3>
-                      <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-                        <span className="font-semibold text-slate-700 uppercase">
-                          {opdMetrics.code}
+              return (
+                <div
+                  key={String(app.id)}
+                  className="space-y-3 p-5 transition hover:bg-surface-muted/40"
+                >
+                  <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span
+                        className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${statusDotColor}`}
+                      />
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-ink">{app.name}</h3>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                          <span className="font-semibold uppercase text-ink-secondary">
+                            {opdMetrics.code}
+                          </span>
+                          <span>•</span>
+                          <a
+                            href={app.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
+                          >
+                            {app.url}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 self-end text-xs md:self-auto">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedApp(app)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-subtle bg-surface-muted px-3.5 py-1.5 text-xs font-semibold text-brand transition hover:border-brand/40 hover:bg-brand/10"
+                      >
+                        <Info className="h-3.5 w-3.5" />
+                        Detail
+                      </button>
+
+                      <div className="text-right">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                          RESPONS
                         </span>
-                        <span>•</span>
-                        <a
-                          href={app.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-slate-500 hover:text-teal-600 hover:underline inline-flex items-center gap-1 font-mono text-xs"
+                        <span
+                          className={`flex items-center justify-end gap-0.5 font-mono font-bold tabular-nums ${
+                            isOffline ? "text-status-offline" : "text-ink"
+                          }`}
                         >
-                          {app.url}
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                          <Zap className="h-3 w-3 text-status-warning" />
+                          {isOffline
+                            ? "Non-Aktif"
+                            : app.lastLatencyMs != null
+                              ? `${app.lastLatencyMs}ms`
+                              : "—"}
+                        </span>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                          SSL
+                        </span>
+                        <span className="flex items-center justify-end gap-1 font-mono font-bold text-status-online tabular-nums">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          {sslInfo.daysLeft != null ? `${sslInfo.daysLeft}h` : "—"}
+                        </span>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                          SLA 30H
+                        </span>
+                        <span
+                          className={`font-mono text-sm font-bold tabular-nums ${
+                            app.uptimePercent != null && app.uptimePercent < 95
+                              ? "text-status-offline"
+                              : "text-ink"
+                          }`}
+                        >
+                          {app.uptimePercent != null
+                            ? `${app.uptimePercent.toFixed(2)}%`
+                            : "Belum Diukur"}
+                        </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 self-end md:self-auto text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedApp(app)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition shadow-sm"
-                    >
-                      <Info className="w-3.5 h-3.5 text-teal-600" />
-                      Detail
-                    </button>
-
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                        RESPONS
-                      </span>
-                      <span
-                        className={`font-mono font-bold flex items-center justify-end gap-0.5 ${
-                          isOffline ? "text-red-600" : "text-slate-800"
-                        }`}
-                      >
-                        <Zap className="w-3 h-3 text-amber-500" />
-                        {isOffline
-                          ? "Non-Aktif"
-                          : app.lastLatencyMs != null
-                            ? `${app.lastLatencyMs}ms`
-                            : "—"}
-                      </span>
+                  {history.length > 0 && (
+                    <div className="pt-1">
+                      <div className="flex h-5 w-full items-center gap-1">
+                        {history.map((day, i) => {
+                          const barColor =
+                            day.status === "offline"
+                              ? "bg-status-offline"
+                              : day.status === "warning"
+                                ? "bg-status-warning"
+                                : "bg-status-online";
+                          return (
+                            <div
+                              key={`${day.date}-${i}`}
+                              className={`h-full flex-1 rounded-sm ${barColor} transition hover:opacity-80`}
+                              title={`${day.date}: ${day.uptimePercent}%`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[10px] font-medium text-ink-muted">
+                        <span>{history[0]?.date}</span>
+                        <span>{history[history.length - 1]?.date}</span>
+                      </div>
                     </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                        SSL
-                      </span>
-                      <span className="font-mono font-bold text-emerald-600 flex items-center justify-end gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        {sslInfo.daysLeft != null ? `${sslInfo.daysLeft}h` : "—"}
-                      </span>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                        SLA 30H
-                      </span>
-                      <span
-                        className={`font-mono font-bold text-sm ${
-                          app.uptimePercent != null && app.uptimePercent < 95
-                            ? "text-red-600"
-                            : "text-slate-900"
-                        }`}
-                      >
-                        {app.uptimePercent != null
-                          ? `${app.uptimePercent.toFixed(2)}%`
-                          : "Belum Diukur"}
-                      </span>
-                    </div>
-                  </div>
+                  )}
                 </div>
-
-                {history.length > 0 && (
-                  <div className="pt-2">
-                    <div className="flex items-center gap-1 h-5 w-full">
-                      {history.map((day, i) => {
-                        const barColor =
-                          day.status === "offline"
-                            ? "bg-red-500"
-                            : day.status === "warning"
-                              ? "bg-amber-500"
-                              : "bg-emerald-500";
-                        return (
-                          <div
-                            key={`${day.date}-${i}`}
-                            className={`h-full flex-1 rounded-sm ${barColor} hover:opacity-80 transition`}
-                            title={`${day.date}: ${day.uptimePercent}%`}
-                          />
-                        );
-                      })}
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1 font-medium">
-                      <span>{history[0]?.date}</span>
-                      <span>{history[history.length - 1]?.date}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
 
       {selectedApp && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
@@ -331,57 +335,57 @@ export function OpdDetailView({ opdCode }: OpdDetailViewProps) {
           aria-modal="true"
           aria-label={`Detail monitoring ${selectedApp.name}`}
         >
-          <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 bg-slate-50">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-subtle bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-hairline bg-surface-muted px-6 py-4">
               <div>
-                <span className="text-[10px] font-bold text-teal-600 uppercase tracking-wider bg-teal-100/60 px-2.5 py-0.5 rounded-full border border-teal-200">
+                <span className="rounded-full bg-brand/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-brand">
                   Detail Monitoring Layanan
                 </span>
-                <h3 className="text-lg font-bold text-slate-900 mt-1">{selectedApp.name}</h3>
-                <p className="text-xs text-slate-500 font-mono">{selectedApp.url}</p>
+                <h3 className="mt-1 text-lg font-bold text-ink">{selectedApp.name}</h3>
+                <p className="text-xs text-ink-muted">{selectedApp.url}</p>
               </div>
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-lg transition"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface hover:text-ink"
                 aria-label="Tutup dialog"
               >
-                <X className="w-5 h-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-6">
+            <div className="space-y-6 overflow-y-auto p-6">
               <div>
-                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-teal-600" />
+                <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink">
+                  <Calendar className="h-4 w-4 text-brand" />
                   Rekap Uptime Harian Terbaru (Data Aktual)
                 </h4>
 
                 {selectedApp.history30d && selectedApp.history30d.length > 0 ? (
-                  <div className="overflow-hidden border border-slate-200 rounded-xl">
-                    <table className="w-full text-xs text-left text-slate-700">
-                      <thead className="bg-slate-100 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                  <div className="overflow-hidden rounded-2xl border border-hairline">
+                    <table className="w-full text-left text-xs text-ink-secondary">
+                      <thead className="border-b border-hairline bg-surface-muted font-semibold uppercase text-ink-muted">
                         <tr>
-                          <th className="py-2.5 px-4">Tanggal</th>
-                          <th className="py-2.5 px-4 text-center">Uptime</th>
-                          <th className="py-2.5 px-4 text-right">Status</th>
+                          <th className="px-4 py-2.5">Tanggal</th>
+                          <th className="px-4 py-2.5 text-center">Uptime</th>
+                          <th className="px-4 py-2.5 text-right">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-hairline">
                         {selectedApp.history30d.slice(-7).map((row) => (
-                          <tr key={row.date} className="hover:bg-slate-50">
-                            <td className="py-2.5 px-4 font-mono text-slate-800">{row.date}</td>
-                            <td className="py-2.5 px-4 text-center font-mono text-emerald-600 font-semibold">
+                          <tr key={row.date} className="hover:bg-surface-muted/50">
+                            <td className="px-4 py-2.5 font-mono text-ink">{row.date}</td>
+                            <td className="px-4 py-2.5 text-center font-mono font-semibold text-status-online tabular-nums">
                               {row.uptimePercent.toFixed(2)}%
                             </td>
-                            <td className="py-2.5 px-4 text-right">
+                            <td className="px-4 py-2.5 text-right">
                               <span
-                                className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                                   row.status === "offline"
-                                    ? "bg-red-100 text-red-700"
+                                    ? "bg-[#FEF2F2] text-[#B91C1C] dark:bg-[#2A1418] dark:text-[#FCA5A5]"
                                     : row.status === "warning"
-                                      ? "bg-amber-100 text-amber-800"
-                                      : "bg-emerald-100 text-emerald-800"
+                                      ? "bg-[#FFFBEB] text-[#92400E] dark:bg-[#291E0E] dark:text-[#FCD34D]"
+                                      : "bg-[#ECFDF5] text-[#15803D] dark:bg-[#0F261F] dark:text-[#6EE7B7]"
                                 }`}
                               >
                                 {row.status === "offline"
@@ -397,7 +401,7 @@ export function OpdDetailView({ opdCode }: OpdDetailViewProps) {
                     </table>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="rounded-2xl border border-hairline bg-surface-muted p-4 text-xs text-ink-muted">
                     Belum ada rekap harian tersimpan untuk aplikasi ini.
                   </p>
                 )}
@@ -406,11 +410,11 @@ export function OpdDetailView({ opdCode }: OpdDetailViewProps) {
               <ScreenshotPreview src={selectedApp.latestScreenshotUrl} />
             </div>
 
-            <div className="border-t border-slate-200 px-6 py-3 bg-slate-50 text-right">
+            <div className="border-t border-hairline bg-surface-muted px-6 py-3 text-right">
               <button
                 type="button"
                 onClick={closeModal}
-                className="px-4 py-2 bg-slate-800 text-white text-xs font-semibold rounded-lg hover:bg-slate-700 transition"
+                className="rounded-full bg-ink px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90 dark:bg-brand"
               >
                 Tutup
               </button>

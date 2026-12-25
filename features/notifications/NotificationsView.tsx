@@ -16,7 +16,8 @@ const SEVERITY_DOT: Record<string, string> = {
 
 export function NotificationsView() {
   const { isExecutive } = useAuth();
-  const { notifications, unreadCount, isLoading, refreshAll, markNotificationRead } = useMonitoringData();
+  const { notifications, unreadCount, isLoading, refreshAll, markNotificationRead } =
+    useMonitoringData();
   const [visibleCount, setVisibleCount] = useState(15);
 
   const markAsRead = async (id: string) => {
@@ -32,11 +33,13 @@ export function NotificationsView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-border shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface p-4 shadow-soft dark:border dark:border-subtle sm:px-5">
         <div>
           <h2 className="text-sm font-bold text-ink">Kotak Masuk Notifikasi</h2>
-          <p className="text-xs text-ink/50 mt-0.5">
-            {unreadCount > 0 ? `${unreadCount} notifikasi belum dibaca dari ${notifications.length} total` : "Semua notifikasi telah dibaca"}
+          <p className="mt-0.5 text-xs text-ink-muted">
+            {unreadCount > 0
+              ? `${unreadCount} notifikasi belum dibaca dari ${notifications.length} total`
+              : "Semua notifikasi telah dibaca"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -44,9 +47,9 @@ export function NotificationsView() {
             <button
               type="button"
               onClick={() => markAsRead("all")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-brand-soft text-brand font-semibold rounded-lg hover:bg-brand/20 transition text-xs"
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3.5 py-1.5 text-xs font-semibold text-brand transition hover:bg-brand/20"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" /> Tandai Semua Dibaca
+              <CheckCircle2 className="h-3.5 w-3.5" /> Tandai Semua Dibaca
             </button>
           )}
           <button
@@ -55,26 +58,33 @@ export function NotificationsView() {
               setVisibleCount(15);
               refreshAll();
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-border bg-canvas text-ink/70 font-semibold rounded-lg hover:bg-border transition text-xs"
+            className="inline-flex items-center gap-1.5 rounded-full border border-subtle bg-surface-muted px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface"
           >
-            <RefreshCcw className="w-3.5 h-3.5" /> Segarkan
+            <RefreshCcw className="h-3.5 w-3.5" /> Segarkan
           </button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="flex justify-center items-center py-12 bg-white rounded-xl border border-border text-xs text-ink/50 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-brand" /> Memuat daftar notifikasi...
+        <div className="flex items-center justify-center gap-2 rounded-card bg-surface py-12 text-xs text-ink-muted shadow-soft dark:border dark:border-subtle">
+          <Loader2 className="h-4 w-4 animate-spin text-brand" /> Memuat daftar notifikasi...
         </div>
       ) : notifications.length === 0 ? (
-        <EmptyState title="Tidak ada notifikasi" description="Kotak masuk Anda bersih dari pemberitahuan status Non-Aktif." icon={Bell} />
+        <EmptyState
+          title="Tidak ada notifikasi"
+          description="Kotak masuk Anda bersih dari pemberitahuan status Non-Aktif."
+          icon={Bell}
+        />
       ) : (
-        <div className="bg-white rounded-xl border border-border shadow-sm flex flex-col overflow-hidden">
-          <div className="divide-y divide-border/60 max-h-[600px] overflow-y-auto">
+        <div className="flex flex-col overflow-hidden rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
+          <div className="max-h-[600px] divide-y divide-hairline overflow-y-auto">
             {visibleNotifications.map((n, idx) => {
               const safeSeverity = n?.severity && SEVERITY_DOT[n.severity] ? n.severity : "info";
 
-              let displayTitle = (!n?.title || n.title === "undefined" || n.title === "null") ? "Peringatan Sistem" : n.title;
+              let displayTitle =
+                !n?.title || n.title === "undefined" || n.title === "null"
+                  ? "Peringatan Sistem"
+                  : n.title;
 
               if (displayTitle === "Peringatan Sistem" && n?.message?.includes("terdeteksi DOWN")) {
                 displayTitle = n.message
@@ -86,23 +96,34 @@ export function NotificationsView() {
                 <div
                   key={n?.id ? String(n.id) : `notif-${idx}`}
                   className={cn(
-                    "p-4 flex items-start justify-between gap-4 transition-colors",
-                    !n?.isRead ? "bg-brand-soft/20" : "hover:bg-canvas/40"
+                    "flex items-start justify-between gap-4 p-4 transition-colors sm:px-5",
+                    !n?.isRead ? "bg-brand/5" : "hover:bg-surface-muted/50"
                   )}
                 >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span className={cn("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", SEVERITY_DOT[safeSeverity])} />
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span
+                      className={cn(
+                        "mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full",
+                        SEVERITY_DOT[safeSeverity]
+                      )}
+                    />
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex flex-wrap items-center gap-2">
                         <p className="text-xs font-bold text-ink">{displayTitle}</p>
 
                         {!n?.isRead && (
-                          <span className="bg-brand text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Baru</span>
+                          <span className="rounded-full bg-brand px-2 py-0.5 text-[9px] font-bold uppercase text-white">
+                            Baru
+                          </span>
                         )}
                       </div>
 
-                      <p className="text-xs text-ink/75 leading-relaxed">{n?.message || "Tidak ada detail pesan."}</p>
-                      <p className="text-[10px] text-ink/40 font-mono">{n?.timestamp || "Waktu tidak diketahui"}</p>
+                      <p className="text-xs leading-relaxed text-ink-secondary">
+                        {n?.message || "Tidak ada detail pesan."}
+                      </p>
+                      <p className="font-mono text-[10px] text-ink-muted">
+                        {n?.timestamp || "Waktu tidak diketahui"}
+                      </p>
                     </div>
                   </div>
 
@@ -110,7 +131,7 @@ export function NotificationsView() {
                     <button
                       type="button"
                       onClick={() => markAsRead(n?.id)}
-                      className="shrink-0 text-[11px] font-semibold text-brand hover:underline whitespace-nowrap pt-1"
+                      className="shrink-0 whitespace-nowrap pt-1 text-[11px] font-semibold text-brand hover:underline"
                     >
                       Tandai Dibaca
                     </button>
@@ -121,13 +142,13 @@ export function NotificationsView() {
           </div>
 
           {visibleCount < notifications.length && (
-            <div className="p-3 border-t border-border bg-canvas/30 text-center">
+            <div className="border-t border-hairline bg-surface-muted/50 p-3 text-center">
               <button
                 type="button"
                 onClick={() => setVisibleCount((prev) => prev + 15)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand-dark hover:underline transition"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand transition hover:underline"
               >
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className="h-3.5 w-3.5" />
                 Tampilkan lebih banyak ({notifications.length - visibleCount} tersisa)
               </button>
             </div>

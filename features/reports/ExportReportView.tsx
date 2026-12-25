@@ -84,7 +84,7 @@ export function ExportReportView() {
 <title>${escapeHtml(record.fileName)}</title>
 <style>
   body { font-family: Arial, sans-serif; padding: 24px; color: #1e293b; }
-  h2 { color: #0284c7; margin-bottom: 4px; }
+  h2 { color: #2563eb; margin-bottom: 4px; }
   .meta { font-size: 12px; color: #475569; margin-bottom: 16px; line-height: 1.5; }
   table { width: 100%; border-collapse: collapse; margin-top: 12px; }
   th, td { border: 1px solid #cbd5e1; padding: 6px 10px; text-align: left; font-size: 11px; }
@@ -132,7 +132,7 @@ export function ExportReportView() {
     let downloadExt = "csv";
 
     if (ext === "xlsx") {
-      const thead = `<tr style="background-color:#0284c7;color:#ffffff;">${record.headers
+      const thead = `<tr style="background-color:#2563eb;color:#ffffff;">${record.headers
         .map((h) => `<th>${escapeHtml(h)}</th>`)
         .join("")}</tr>`;
       const tbody = record.rows
@@ -198,7 +198,16 @@ export function ExportReportView() {
           months: periodDays >= 90 ? 6 : 3,
           opd: opdCode,
         });
-        headers = ["Kode", "Aplikasi", "Perangkat Daerah", "Status", "Waktu Mulai", "Waktu Pulih", "Durasi", "Penyebab"];
+        headers = [
+          "Kode",
+          "Aplikasi",
+          "Perangkat Daerah",
+          "Status",
+          "Waktu Mulai",
+          "Waktu Pulih",
+          "Durasi",
+          "Penyebab",
+        ];
         rows = (res.events || []).map((ev) => [
           String(ev.ticketNumber || ""),
           String(ev.appName || ""),
@@ -211,7 +220,14 @@ export function ExportReportView() {
         ]);
       } else {
         const scoped = opdCode === "all" ? applications : await fetchApplicationsByOpd(opdCode);
-        headers = ["Aplikasi", "URL", "Perangkat Daerah", "Penerbit SSL", "Berlaku Hingga", "Sisa Hari"];
+        headers = [
+          "Aplikasi",
+          "URL",
+          "Perangkat Daerah",
+          "Penerbit SSL",
+          "Berlaku Hingga",
+          "Sisa Hari",
+        ];
         rows = scoped
           .filter((a: any) => a.sslValidTo)
           .map((a: any) => {
@@ -231,7 +247,8 @@ export function ExportReportView() {
         opdCode === "all"
           ? "Semua OPD (Agregat)"
           : opdOptions.find((o) => o.code === opdCode)?.name || opdCode;
-      const reportLabel = REPORT_TYPES.find((r) => r.value === reportType)?.label || "Laporan Sistem";
+      const reportLabel =
+        REPORT_TYPES.find((r) => r.value === reportType)?.label || "Laporan Sistem";
       const stamp = new Date().toISOString().slice(0, 10);
 
       const newRecord: ExportRecord = {
@@ -260,46 +277,47 @@ export function ExportReportView() {
   };
 
   return (
-    <div className="space-y-4 max-w-5xl">
+    <div className="max-w-5xl space-y-4">
       {toastMsg && (
         <div
           className={cn(
-            "flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold",
+            "flex items-center gap-2 rounded-2xl border px-4 py-3 text-xs font-semibold",
             toastMsg.ok
-              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-red-50 border-red-200 text-red-700"
+              ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D] dark:border-[#065F46]/50 dark:bg-[#0F261F] dark:text-[#6EE7B7]"
+              : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] dark:border-[#7F1D1D]/50 dark:bg-[#2A1418] dark:text-[#FCA5A5]"
           )}
         >
           {toastMsg.ok ? (
-            <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
           ) : (
-            <XCircle className="h-4 w-4 flex-shrink-0" />
+            <XCircle className="h-4 w-4 shrink-0" />
           )}
           {toastMsg.msg}
         </div>
       )}
 
-      <div className="rounded-xl border border-border bg-white p-5 shadow-sm space-y-5">
+      <div className="space-y-5 rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle sm:p-6">
         <div>
           <h3 className="text-sm font-semibold text-ink">Generator Ekspor Laporan Aktual</h3>
-          <p className="text-xs text-ink/45">
-            Ekspor langsung data real-time dari database PostgreSQL dalam format PDF, Excel, atau CSV
+          <p className="text-xs text-ink-muted">
+            Ekspor langsung data real-time dari database PostgreSQL dalam format PDF, Excel, atau
+            CSV
           </p>
         </div>
 
         <div>
-          <label className="text-[11px] font-bold text-ink/60 uppercase tracking-wider block mb-2">
+          <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
             Jenis Laporan
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {REPORT_TYPES.map((rt) => (
               <label
                 key={rt.value}
                 className={cn(
-                  "flex items-center justify-between cursor-pointer rounded-xl border p-3.5 text-xs font-semibold transition-all",
+                  "flex cursor-pointer items-center justify-between rounded-2xl border p-3.5 text-xs font-semibold transition-all",
                   reportType === rt.value
-                    ? "border-brand bg-brand-soft/30 text-brand ring-1 ring-brand"
-                    : "border-border text-ink hover:bg-canvas"
+                    ? "border-brand bg-brand/10 text-brand ring-1 ring-brand"
+                    : "border-subtle bg-surface-muted/50 text-ink hover:bg-surface-muted"
                 )}
               >
                 <span>{rt.label}</span>
@@ -316,15 +334,15 @@ export function ExportReportView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label className="text-[11px] font-bold text-ink/60 uppercase tracking-wider block mb-1.5">
+            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Periode Laporan
             </label>
             <select
               value={periodDays}
               onChange={(e) => setPeriodDays(Number(e.target.value) as 7 | 30 | 90)}
-              className="w-full rounded-lg border border-border px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none cursor-pointer"
+              className="w-full cursor-pointer rounded-xl border border-subtle bg-surface-muted px-3 py-2 text-xs text-ink focus:border-brand focus:bg-surface focus:outline-none"
             >
               <option value={7}>7 Hari Terakhir</option>
               <option value={30}>30 Hari Terakhir</option>
@@ -333,13 +351,13 @@ export function ExportReportView() {
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-ink/60 uppercase tracking-wider block mb-1.5">
+            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Perangkat Daerah
             </label>
             <select
               value={opdCode}
               onChange={(e) => setOpdCode(e.target.value)}
-              className="w-full rounded-lg border border-border px-3 py-2 text-xs text-ink focus:border-brand focus:outline-none cursor-pointer"
+              className="w-full cursor-pointer rounded-xl border border-subtle bg-surface-muted px-3 py-2 text-xs text-ink focus:border-brand focus:bg-surface focus:outline-none"
             >
               <option value="all">Semua OPD ({opdOptions.length})</option>
               {opdOptions.map((opd) => (
@@ -351,7 +369,7 @@ export function ExportReportView() {
           </div>
 
           <div>
-            <label className="text-[11px] font-bold text-ink/60 uppercase tracking-wider block mb-1.5">
+            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Format Ekspor
             </label>
             <div className="flex gap-2">
@@ -361,10 +379,10 @@ export function ExportReportView() {
                   <label
                     key={f.value}
                     className={cn(
-                      "flex-1 flex items-center justify-center gap-1.5 cursor-pointer rounded-xl border p-2 text-xs font-semibold transition-all",
+                      "flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border p-2 text-xs font-semibold transition-all",
                       format === f.value
-                        ? "border-brand bg-brand-soft/30 text-brand ring-1 ring-brand"
-                        : "border-border text-ink hover:bg-canvas"
+                        ? "border-brand bg-brand/10 text-brand ring-1 ring-brand"
+                        : "border-subtle bg-surface-muted/50 text-ink hover:bg-surface-muted"
                     )}
                   >
                     <FIcon className="h-3.5 w-3.5" />
@@ -384,45 +402,55 @@ export function ExportReportView() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-border">
-          <p className="text-[11px] text-ink/50">
-            Seluruh angka diambil langsung dari database dan disanitasi dari formula CSV / HTML injection.
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3">
+          <p className="text-[11px] text-ink-muted">
+            Seluruh angka diambil langsung dari database dan disanitasi dari formula CSV / HTML
+            injection.
           </p>
           <button
             type="button"
             onClick={handleGenerate}
             disabled={isGenerating}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand/90 transition-colors disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full bg-brand px-5 py-2.5 text-xs font-semibold text-white shadow-soft transition-opacity hover:opacity-90 disabled:opacity-60"
           >
-            {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            {isGenerating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
             {isGenerating ? "Memproses..." : "Buat & Unduh Laporan"}
           </button>
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-border">
+      <div className="overflow-hidden rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
+        <div className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
           <div>
             <h3 className="text-sm font-semibold text-ink">Riwayat Ekspor Sesi Ini</h3>
-            <p className="text-xs text-ink/45">Unduh ulang laporan yang baru saja digenerate</p>
+            <p className="text-xs text-ink-muted">Unduh ulang laporan yang baru saja digenerate</p>
           </div>
-          <Clock className="h-4 w-4 text-ink/30" />
+          <Clock className="h-4 w-4 text-ink-muted" />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[650px]">
+          <table className="w-full min-w-[650px] text-left text-xs">
             <thead>
-              <tr className="border-b border-border bg-canvas/60">
-                {["Nama File", "Jenis Laporan", "OPD", "Jumlah Baris", "Dibuat Pada", "Aksi"].map((h) => (
-                  <th key={h} className="px-4 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50">
-                    {h}
-                  </th>
-                ))}
+              <tr className="border-b border-hairline bg-surface-muted/60">
+                {["Nama File", "Jenis Laporan", "OPD", "Jumlah Baris", "Dibuat Pada", "Aksi"].map(
+                  (h) => (
+                    <th
+                      key={h}
+                      className="px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-ink-muted"
+                    >
+                      {h}
+                    </th>
+                  )
+                )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/60">
+            <tbody className="divide-y divide-hairline">
               {history.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-ink/40 text-xs">
+                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-ink-muted">
                     Belum ada laporan yang diekspor pada sesi ini.
                   </td>
                 </tr>
@@ -430,19 +458,21 @@ export function ExportReportView() {
                 history.map((item) => {
                   const FIcon = FORMAT_ICONS[item.format] || File;
                   return (
-                    <tr key={item.id} className="hover:bg-canvas/40 transition-colors">
+                    <tr key={item.id} className="transition-colors hover:bg-surface-muted/50">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <FIcon className="h-4 w-4 text-ink/40 flex-shrink-0" />
-                          <span className="font-mono text-[10px] text-ink/80 line-clamp-1 max-w-[220px]">
+                          <FIcon className="h-4 w-4 shrink-0 text-ink-muted" />
+                          <span className="line-clamp-1 max-w-[220px] font-mono text-[10px] text-ink">
                             {item.fileName}
                           </span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-ink/70">{item.reportTypeLabel}</td>
-                      <td className="px-4 py-3 text-ink/60">{item.opdLabel}</td>
-                      <td className="px-4 py-3 font-mono text-ink/60">{item.rowCount} baris</td>
-                      <td className="px-4 py-3 font-mono text-[10px] text-ink/60 whitespace-nowrap">
+                      <td className="px-4 py-3 text-ink-secondary">{item.reportTypeLabel}</td>
+                      <td className="px-4 py-3 text-ink-muted">{item.opdLabel}</td>
+                      <td className="px-4 py-3 font-mono text-ink-secondary">
+                        {item.rowCount} baris
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[10px] text-ink-muted">
                         {item.createdAt}
                       </td>
                       <td className="px-4 py-3">
@@ -450,14 +480,14 @@ export function ExportReportView() {
                           <button
                             type="button"
                             onClick={() => triggerDownload(item)}
-                            className="inline-flex items-center gap-1 text-brand hover:underline text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline"
                           >
                             <Download className="h-3 w-3" /> Unduh
                           </button>
                           <button
                             type="button"
                             onClick={() => setHistory((prev) => prev.filter((x) => x.id !== item.id))}
-                            className="inline-flex items-center gap-1 text-red-600 hover:underline text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-status-offline hover:underline"
                           >
                             <Trash2 className="h-3 w-3" /> Hapus
                           </button>

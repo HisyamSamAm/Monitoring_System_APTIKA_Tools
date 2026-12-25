@@ -55,38 +55,39 @@ export function SslMonitorView() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border bg-white p-4 shadow-sm sm:p-5">
+      <div className="rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-ink">
                 Pemantauan Sertifikat Keamanan SSL/TLS
               </h2>
               {warningCount > 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 animate-pulse">
+                <span className="rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-xs font-bold text-[#92400E] dark:border-[#92400E]/50 dark:bg-[#291E0E] dark:text-[#FCD34D]">
                   {warningCount} Perlu Perpanjangan
                 </span>
               )}
             </div>
-            <p className="text-xs text-ink/45">
-              Deteksi otomatis masa berlaku sertifikat HTTPS pada seluruh domain sub/domain Pemerintah Jawa Barat
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Deteksi otomatis masa berlaku sertifikat HTTPS pada seluruh domain Pemerintah Jawa
+              Barat
             </p>
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-hairline pt-4">
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-            <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink/40" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
             <input
               type="text"
               placeholder="Cari domain, penerbit SSL, OPD..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-border bg-canvas/40 py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink/40 focus:border-brand focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-subtle bg-surface-muted py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20"
             />
           </div>
 
-          <div className="flex rounded-lg border border-border bg-canvas p-0.5">
+          <div className="flex items-center gap-1 rounded-full border border-hairline bg-surface-muted p-1">
             {[
               { key: "all", label: "Semua Sertifikat" },
               { key: "warning", label: `Mendekati Kadaluarsa (${warningCount})` },
@@ -97,10 +98,10 @@ export function SslMonitorView() {
                 type="button"
                 onClick={() => setFilter(tab.key as typeof filter)}
                 className={cn(
-                  "rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                  "rounded-full px-3 py-1 text-xs font-medium transition-colors",
                   filter === tab.key
-                    ? "bg-white text-brand shadow-sm"
-                    : "text-ink/50 hover:text-ink"
+                    ? "bg-surface text-ink shadow-sm dark:bg-brand dark:text-white"
+                    : "text-ink-muted hover:text-ink"
                 )}
               >
                 {tab.label}
@@ -110,64 +111,64 @@ export function SslMonitorView() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-border bg-canvas/60 text-[11px] font-semibold uppercase tracking-wider text-ink/50">
+          <thead className="border-b border-hairline bg-surface-muted/60 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
             <tr>
-              <th className="px-4 py-3 sm:px-5">Domain & Layanan</th>
+              <th className="px-5 py-3">Domain &amp; Layanan</th>
               <th className="px-4 py-3">Perangkat Daerah</th>
-              <th className="px-4 py-3 whitespace-nowrap">Penerbit Sertifikat (CA)</th>
-              <th className="px-4 py-3 whitespace-nowrap">Sisa Masa Aktif</th>
-              <th className="px-4 py-3 whitespace-nowrap">Status Enkripsi</th>
+              <th className="whitespace-nowrap px-4 py-3">Penerbit Sertifikat (CA)</th>
+              <th className="whitespace-nowrap px-4 py-3">Sisa Masa Aktif</th>
+              <th className="whitespace-nowrap px-4 py-3">Status Enkripsi</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-hairline">
             {sslServices.map((srv) => {
               const isExpired = srv.sslStatus === "expired";
               const isWarning = srv.sslStatus === "expiring";
 
               return (
-                <tr key={srv.id} className="hover:bg-canvas/40 transition-colors">
-                  <td className="px-4 py-3 sm:px-5">
+                <tr key={srv.id} className="transition-colors hover:bg-surface-muted/50">
+                  <td className="px-5 py-3">
                     <p className="font-semibold text-ink">{srv.name}</p>
                     <a
                       href={srv.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-mono text-[11px] text-brand hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] text-brand hover:underline"
                     >
-                      <Lock className="h-3 w-3 text-emerald-600" />
+                      <Lock className="h-3 w-3 text-status-online" />
                       {srv.url}
                     </a>
                   </td>
 
-                  <td className="px-4 py-3 font-medium text-ink/70">{srv.opdName}</td>
+                  <td className="px-4 py-3 font-medium text-ink-secondary">{srv.opdName}</td>
 
-                  <td className="px-4 py-3 font-mono text-[11px] text-ink/60 whitespace-nowrap">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-ink-muted">
                     {srv.sslIssuer}
                   </td>
 
-                  <td className="px-4 py-3 whitespace-nowrap">
+                  <td className="whitespace-nowrap px-4 py-3">
                     {isExpired ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 font-mono text-xs font-bold text-red-700">
-                        <XCircle className="h-3.5 w-3.5 text-red-600" />
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 font-mono text-xs font-bold text-[#B91C1C] dark:border-[#7F1D1D]/50 dark:bg-[#2A1418] dark:text-[#FCA5A5]">
+                        <XCircle className="h-3.5 w-3.5" />
                         Kedaluwarsa {Math.abs(srv.sslExpiryDays)} Hari
                       </span>
                     ) : isWarning ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-800">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 font-mono text-xs font-bold text-[#92400E] dark:border-[#92400E]/50 dark:bg-[#291E0E] dark:text-[#FCD34D]">
+                        <AlertTriangle className="h-3.5 w-3.5" />
                         {srv.sslExpiryDays} Hari Lagi
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-status-online">
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {srv.sslExpiryDays} Hari
                       </span>
                     )}
                   </td>
 
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[10px] font-bold text-[#15803D] dark:border-[#065F46]/50 dark:bg-[#0F261F] dark:text-[#6EE7B7]">
                       {srv.sslProtocol}
                     </span>
                   </td>

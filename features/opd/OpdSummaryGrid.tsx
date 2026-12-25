@@ -14,77 +14,80 @@ export function DashboardOpdSummary() {
   const opds = allOpds.slice(0, 5);
 
   if (allOpds.length === 0) {
-    return <div className="text-sm text-slate-500">Memuat data OPD...</div>;
+    return <div className="text-sm text-ink-muted">Memuat data OPD...</div>;
   }
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       <div className="flex items-center justify-between px-1">
-        <h2 className="text-sm font-bold text-slate-900">Ringkasan per Perangkat Daerah</h2>
+        <h2 className="text-sm font-bold text-ink">Ringkasan per Perangkat Daerah</h2>
         <Link
           href="/opd"
-          className="flex items-center gap-0.5 text-xs font-semibold text-teal-600 hover:underline"
+          className="flex items-center gap-0.5 text-xs font-semibold text-brand hover:underline"
         >
           Lihat Semua PD <ChevronRight className="h-3.5 w-3.5" />
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
         {opds.map((opd) => (
           <Link
             key={opd.code}
             href={`/opd/${encodeURIComponent(opd.code)}`}
-            className="flex flex-col justify-between p-3 text-left transition-all rounded-xl border border-slate-200/80 bg-white shadow-sm hover:border-teal-500/50 hover:shadow"
+            className="flex flex-col justify-between rounded-card bg-surface p-4 text-left shadow-soft transition-all hover:ring-1 hover:ring-brand/40 dark:border dark:border-subtle"
           >
             <div>
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-teal-50 text-teal-600 border border-teal-100/80 flex-shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
                   <Building2 className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3
-                    className="text-xs font-bold text-slate-900 truncate leading-snug"
-                    title={opd.name}
-                  >
+                  <h3 className="truncate text-xs font-bold leading-snug text-ink" title={opd.name}>
                     {opd.name}
                   </h3>
-                  <p className="text-[10px] text-slate-400 font-medium">{opd.totalApps} App</p>
+                  <p className="text-[10px] font-medium text-ink-muted">{opd.totalApps} App</p>
                 </div>
               </div>
 
-              <div className="mt-2.5 space-y-1 text-[11px]">
+              <div className="mt-3 space-y-1 text-[11px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Online</span>
-                  <span className="font-mono font-bold text-emerald-600">{opd.onlineApps}</span>
+                  <span className="text-ink-muted">Online</span>
+                  <span className="font-mono font-bold text-status-online tabular-nums">
+                    {opd.onlineApps}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Warning</span>
-                  <span className="font-mono font-bold text-amber-600">{opd.warningApps}</span>
+                  <span className="text-ink-muted">Warning</span>
+                  <span className="font-mono font-bold text-status-warning tabular-nums">
+                    {opd.warningApps}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Offline</span>
-                  <span className="font-mono font-bold text-red-600">{opd.offlineApps}</span>
+                  <span className="text-ink-muted">Offline</span>
+                  <span className="font-mono font-bold text-status-offline tabular-nums">
+                    {opd.offlineApps}
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1 w-full text-[11px]">
-              <div className="flex items-center justify-between text-slate-400">
+            <div className="mt-3 w-full space-y-1 border-t border-hairline pt-2.5 text-[11px]">
+              <div className="flex items-center justify-between text-ink-muted">
                 <span>Latency</span>
-                <span className="font-mono font-semibold text-slate-700">
+                <span className="font-mono font-semibold text-ink tabular-nums">
                   {opd.avgLatencyMs == null ? "—" : `${opd.avgLatencyMs} ms`}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Uptime</span>
+                <span className="text-ink-muted">Uptime</span>
                 <span
                   className={cn(
-                    "font-mono font-bold",
+                    "font-mono font-bold tabular-nums",
                     opd.healthStatus === "critical"
-                      ? "text-red-600"
+                      ? "text-status-offline"
                       : opd.healthStatus === "warning"
-                        ? "text-amber-600"
-                        : "text-emerald-600"
+                        ? "text-status-warning"
+                        : "text-status-online"
                   )}
                 >
                   {opd.avgUptime == null ? "Belum Diukur" : `${opd.avgUptime.toFixed(2)}%`}
@@ -111,29 +114,28 @@ export function OpdSummaryGrid() {
   });
 
   if (opds.length === 0) {
-    return <div className="text-sm text-slate-500">Memuat data OPD...</div>;
+    return <div className="text-sm text-ink-muted">Memuat data OPD...</div>;
   }
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <div className="flex rounded-lg border border-slate-200 overflow-hidden bg-white">
+        <div className="flex items-center gap-1 rounded-full border border-hairline bg-surface p-1 shadow-soft dark:border-subtle">
           {[
             { k: "all", l: "Semua OPD" },
             { k: "healthy", l: "Sehat" },
             { k: "warning", l: "Perhatian" },
             { k: "critical", l: "Kritis" },
-          ].map((tab, idx) => (
+          ].map((tab) => (
             <button
               key={tab.k}
               type="button"
               onClick={() => setHealthFilter(tab.k)}
               className={cn(
-                "px-3 py-1.5 text-xs font-medium transition-colors",
-                idx > 0 && "border-l border-slate-200",
+                "rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
                 healthFilter === tab.k
-                  ? "bg-teal-600 text-white"
-                  : "bg-white text-slate-600 hover:bg-slate-50"
+                  ? "bg-brand text-white shadow-sm"
+                  : "text-ink-muted hover:text-ink"
               )}
             >
               {tab.l}
@@ -142,25 +144,25 @@ export function OpdSummaryGrid() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filtered.map((opd) => (
           <div
             key={opd.code}
-            className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm hover:border-teal-400 transition-all"
+            className="flex flex-col justify-between rounded-card bg-surface p-4 shadow-soft transition-all hover:ring-1 hover:ring-brand/40 dark:border dark:border-subtle"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="rounded bg-teal-50 px-2 py-0.5 font-mono text-[10px] font-bold text-teal-700 border border-teal-200">
+                <span className="rounded-full bg-brand/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-brand">
                   {opd.code.toUpperCase()}
                 </span>
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-semibold",
                     opd.healthStatus === "critical"
-                      ? "bg-red-50 text-red-600 border-red-200"
+                      ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] dark:border-[#7F1D1D]/50 dark:bg-[#2A1418] dark:text-[#FCA5A5]"
                       : opd.healthStatus === "warning"
-                        ? "bg-amber-50 text-amber-600 border-amber-200"
-                        : "bg-emerald-50 text-emerald-600 border-emerald-200"
+                        ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] dark:border-[#92400E]/50 dark:bg-[#291E0E] dark:text-[#FCD34D]"
+                        : "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D] dark:border-[#065F46]/50 dark:bg-[#0F261F] dark:text-[#6EE7B7]"
                   )}
                 >
                   {opd.healthStatus === "critical"
@@ -171,27 +173,31 @@ export function OpdSummaryGrid() {
                 </span>
               </div>
 
-              <h3 className="mt-2 text-xs font-bold text-slate-900 line-clamp-1" title={opd.name}>
+              <h3 className="mt-2.5 line-clamp-1 text-xs font-bold text-ink" title={opd.name}>
                 {opd.name}
               </h3>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[11px] text-ink-muted">
                 {opd.offlineApps > 0 || opd.warningApps > 0
                   ? `${opd.offlineApps + opd.warningApps} Layanan Non-Aktif / Peringatan`
                   : "Semua Layanan Aktif"}
               </p>
 
-              <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-lg border border-slate-100 bg-slate-50 p-2 text-center">
+              <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl border border-hairline bg-surface-muted/70 p-2.5 text-center">
                 <div>
-                  <p className="text-[9px] text-slate-400 font-semibold">Total</p>
-                  <p className="font-mono text-xs font-bold text-slate-800">{opd.totalApps}</p>
+                  <p className="text-[9px] font-semibold uppercase text-ink-muted">Total</p>
+                  <p className="font-mono text-xs font-bold text-ink tabular-nums">
+                    {opd.totalApps}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-[9px] text-emerald-600 font-semibold">Online</p>
-                  <p className="font-mono text-xs font-bold text-emerald-600">{opd.onlineApps}</p>
+                  <p className="text-[9px] font-semibold uppercase text-status-online">Online</p>
+                  <p className="font-mono text-xs font-bold text-status-online tabular-nums">
+                    {opd.onlineApps}
+                  </p>
                 </div>
                 <div>
-                  <p className="text-[9px] text-red-600 font-semibold">Kendala</p>
-                  <p className="font-mono text-xs font-bold text-red-600">
+                  <p className="text-[9px] font-semibold uppercase text-status-offline">Kendala</p>
+                  <p className="font-mono text-xs font-bold text-status-offline tabular-nums">
                     {opd.warningApps + opd.offlineApps}
                   </p>
                 </div>
@@ -200,7 +206,7 @@ export function OpdSummaryGrid() {
 
             <Link
               href={`/opd/${encodeURIComponent(opd.code)}`}
-              className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 transition-colors"
+              className="mt-3.5 flex w-full items-center justify-center gap-1 rounded-full border border-subtle bg-surface-muted py-2 text-xs font-semibold text-ink transition-colors hover:border-brand/40 hover:bg-brand/10 hover:text-brand"
             >
               Lihat {opd.appsList.length} Aplikasi
             </Link>

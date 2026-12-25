@@ -31,13 +31,13 @@ interface SummaryCardProps {
 
 function SummaryCard({ label, value, sub, icon: Icon, iconClass }: SummaryCardProps) {
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-border bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between text-ink/50 mb-2">
-        <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
-        <Icon className={cn("w-5 h-5", iconClass)} />
+    <div className="flex flex-col justify-between rounded-card bg-surface p-5 shadow-soft dark:border dark:border-subtle">
+      <div className="mb-2 flex items-center justify-between text-ink-muted">
+        <span className="text-[11px] font-semibold uppercase tracking-wider">{label}</span>
+        <Icon className={cn("h-5 w-5", iconClass)} />
       </div>
-      <div className="text-2xl font-bold text-ink">{value}</div>
-      {sub && <p className="text-[11px] text-ink/55 mt-1 leading-snug">{sub}</p>}
+      <div className="text-2xl font-bold text-ink tabular-nums">{value}</div>
+      {sub && <p className="mt-1 text-[11px] leading-snug text-ink-muted">{sub}</p>}
     </div>
   );
 }
@@ -107,12 +107,12 @@ export function UptimeReportView() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <SummaryCard
           label="Rata-rata Uptime Global"
           value={
             isLoading && !report ? (
-              <Loader2 className="w-5 h-5 animate-spin mt-1" />
+              <Loader2 className="mt-1 h-5 w-5 animate-spin" />
             ) : summary?.avgUptimePercent != null ? (
               `${summary.avgUptimePercent.toFixed(2)}%`
             ) : (
@@ -128,21 +128,21 @@ export function UptimeReportView() {
           label="Layanan Sesuai SLA"
           value={
             isLoading && !report ? (
-              <Loader2 className="w-5 h-5 animate-spin mt-1" />
+              <Loader2 className="mt-1 h-5 w-5 animate-spin" />
             ) : (
               String(summary?.compliantCount ?? 0)
             )
           }
           sub={`Mencapai target ≥ ${(slaPolicy?.defaultTargetPercent ?? 99.5).toFixed(2)}% · ${summary?.unmeasuredCount ?? 0} belum diukur`}
           icon={ShieldCheck}
-          iconClass="text-emerald-600"
+          iconClass="text-status-online"
         />
 
         <SummaryCard
           label="Layanan Melewati SLA"
           value={
             isLoading && !report ? (
-              <Loader2 className="w-5 h-5 animate-spin mt-1" />
+              <Loader2 className="mt-1 h-5 w-5 animate-spin" />
             ) : (
               String(summary?.breachedCount ?? 0)
             )
@@ -156,7 +156,7 @@ export function UptimeReportView() {
           label="Uptime Terendah"
           value={
             isLoading && !report ? (
-              <Loader2 className="w-5 h-5 animate-spin mt-1" />
+              <Loader2 className="mt-1 h-5 w-5 animate-spin" />
             ) : lowest ? (
               `${lowest.uptimePercent.toFixed(2)}%`
             ) : (
@@ -169,89 +169,112 @@ export function UptimeReportView() {
               : "Menunggu hasil pengecekan layanan aktif"
           }
           icon={TrendingUp}
-          iconClass={lowest && lowest.uptimePercent < 99.5 ? "text-status-offline" : "text-status-online"}
+          iconClass={
+            lowest && lowest.uptimePercent < 99.5 ? "text-status-offline" : "text-status-online"
+          }
         />
       </div>
 
-      <div className="rounded-xl border border-brand/25 bg-white shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
         <button
           type="button"
           onClick={() => setShowSlaInfo((prev) => !prev)}
-          className="w-full flex items-center justify-between px-4 py-3 text-left bg-brand-soft/30 hover:bg-brand-soft/50 transition-colors"
+          className="flex w-full items-center justify-between bg-surface-muted/70 px-5 py-3.5 text-left transition-colors hover:bg-surface-muted"
         >
           <div className="flex items-center gap-2">
-            <Info className="w-4 h-4 text-brand" />
+            <Info className="h-4 w-4 text-brand" />
             <span className="text-xs font-bold text-ink">
-              Detail Informasi & Metodologi Perhitungan SLA
+              Detail Informasi &amp; Metodologi Perhitungan SLA
             </span>
           </div>
           {showSlaInfo ? (
-            <ChevronUp className="w-4 h-4 text-ink/50" />
+            <ChevronUp className="h-4 w-4 text-ink-muted" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-ink/50" />
+            <ChevronDown className="h-4 w-4 text-ink-muted" />
           )}
         </button>
 
         {showSlaInfo && (
-          <div className="p-4 border-t border-border/60 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="rounded-lg border border-border bg-canvas/50 p-3 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink/50">Target SLA & Rumus</p>
-              <p className="font-mono font-bold text-brand text-sm">
+          <div className="grid grid-cols-1 gap-4 border-t border-hairline p-5 text-xs md:grid-cols-3">
+            <div className="space-y-1 rounded-2xl border border-hairline bg-surface-muted/60 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Target SLA &amp; Rumus
+              </p>
+              <p className="font-mono text-sm font-bold text-brand">
                 Target Default: {(slaPolicy?.defaultTargetPercent ?? 99.5).toFixed(2)}%
               </p>
-              <p className="text-ink/70">
-                Rumus: <span className="font-mono font-semibold">{slaPolicy?.formula || "(Cek Berhasil / Total Cek) × 100%"}</span>
+              <p className="text-ink-secondary">
+                Rumus:{" "}
+                <span className="font-mono font-semibold">
+                  {slaPolicy?.formula || "(Cek Berhasil / Total Cek) × 100%"}
+                </span>
               </p>
-              <p className="text-[11px] text-ink/55">
+              <p className="text-[11px] text-ink-muted">
                 Selisih SLA = Uptime Aktual − Target SLA masing-masing aplikasi.
               </p>
             </div>
 
-            <div className="rounded-lg border border-border bg-canvas/50 p-3 space-y-1.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink/50">Klasifikasi Status SLA</p>
-              <div className="space-y-1">
-                {(["compliant", "at_risk", "breached", "unmeasured"] as SlaStatusKey[]).map((key) => (
-                  <div key={key} className="flex items-start gap-2">
-                    <span className={cn("inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold", SLA_STATUS_META[key].badgeClass)}>
-                      {SLA_STATUS_META[key].label}
-                    </span>
-                    <span className="text-[11px] text-ink/65">{SLA_STATUS_META[key].description}</span>
-                  </div>
-                ))}
+            <div className="space-y-1.5 rounded-2xl border border-hairline bg-surface-muted/60 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Klasifikasi Status SLA
+              </p>
+              <div className="space-y-1.5">
+                {(["compliant", "at_risk", "breached", "unmeasured"] as SlaStatusKey[]).map(
+                  (key) => (
+                    <div key={key} className="flex items-start gap-2">
+                      <span
+                        className={cn(
+                          "inline-flex shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                          SLA_STATUS_META[key].badgeClass
+                        )}
+                      >
+                        {SLA_STATUS_META[key].label}
+                      </span>
+                      <span className="text-[11px] text-ink-secondary">
+                        {SLA_STATUS_META[key].description}
+                      </span>
+                    </div>
+                  )
+                )}
               </div>
             </div>
 
-            <div className="rounded-lg border border-border bg-canvas/50 p-3 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-ink/50">Akurasi Real-Time</p>
-              <p className="text-ink/70 leading-relaxed">
-                Perhitungan bersumber langsung dari agregasi pengecekan respons HTTP/HTTPS PostgreSQL. Layanan berstatus{" "}
-                <span className="font-semibold">Pemeliharaan</span> atau <span className="font-semibold">Belum Diukur</span>{" "}
-                (0 sampel cek) tidak dimasukkan ke ranking <span className="font-semibold">Uptime Terendah</span>.
+            <div className="space-y-1 rounded-2xl border border-hairline bg-surface-muted/60 p-3.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Akurasi Real-Time
               </p>
-              <p className="font-mono text-[10px] text-ink/50 pt-1">Diperbarui: {lastUpdatedWib}</p>
+              <p className="leading-relaxed text-ink-secondary">
+                Perhitungan bersumber langsung dari agregasi pengecekan respons HTTP/HTTPS
+                PostgreSQL. Layanan berstatus <span className="font-semibold text-ink">Pemeliharaan</span>{" "}
+                atau <span className="font-semibold text-ink">Belum Diukur</span> (0 sampel cek)
+                tidak dimasukkan ke ranking <span className="font-semibold text-ink">Uptime Terendah</span>.
+              </p>
+              <p className="pt-1 font-mono text-[10px] text-ink-muted">
+                Diperbarui: {lastUpdatedWib}
+              </p>
             </div>
           </div>
         )}
       </div>
 
-      <div className="rounded-xl border border-border bg-white shadow-sm overflow-hidden">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 p-4 border-b border-border">
-          <div className="flex flex-wrap items-center gap-2 flex-1">
-            <div className="relative flex-1 min-w-[180px] max-w-xs">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-ink/40" />
+      <div className="overflow-hidden rounded-card bg-surface shadow-soft dark:border dark:border-subtle">
+        <div className="flex flex-col justify-between gap-3 border-b border-hairline p-4 sm:px-5 xl:flex-row xl:items-center">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-[180px] max-w-xs flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
               <input
                 type="text"
                 placeholder="Cari aplikasi atau OPD..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas/40 py-1.5 pl-8 pr-3 text-xs text-ink placeholder:text-ink/40 focus:border-brand focus:bg-white focus:outline-none"
+                className="w-full rounded-full border border-subtle bg-surface-muted py-1.5 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20"
               />
             </div>
 
             <select
               value={opdFilter}
               onChange={(e) => setOpdFilter(e.target.value)}
-              className="rounded-lg border border-border bg-canvas/40 py-1.5 px-3 text-xs text-ink focus:border-brand focus:outline-none cursor-pointer max-w-[220px]"
+              className="max-w-[220px] cursor-pointer rounded-full border border-subtle bg-surface-muted px-3.5 py-1.5 text-xs text-ink focus:border-brand focus:bg-surface focus:outline-none"
             >
               <option value="all">Semua OPD ({departments.length})</option>
               {departments.map((opd) => (
@@ -261,15 +284,17 @@ export function UptimeReportView() {
               ))}
             </select>
 
-            <div className="flex rounded-lg border border-border bg-canvas p-0.5">
+            <div className="flex items-center gap-1 rounded-full border border-hairline bg-surface-muted p-1">
               {([7, 30, 90] as const).map((d) => (
                 <button
                   key={d}
                   type="button"
                   onClick={() => setPeriodDays(d)}
                   className={cn(
-                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                    periodDays === d ? "bg-white text-brand shadow-sm" : "text-ink/55 hover:text-ink"
+                    "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                    periodDays === d
+                      ? "bg-surface text-ink shadow-sm dark:bg-brand dark:text-white"
+                      : "text-ink-muted hover:text-ink"
                   )}
                 >
                   {d} Hari
@@ -280,23 +305,25 @@ export function UptimeReportView() {
             <button
               type="button"
               onClick={() => fetchReport()}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-xs font-medium text-ink/70 hover:bg-border/60"
+              className="inline-flex items-center gap-1.5 rounded-full border border-subtle bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink transition hover:bg-surface"
               title="Segarkan laporan sekarang"
             >
-              <RefreshCcw className="w-3.5 h-3.5" />
+              <RefreshCcw className="h-3.5 w-3.5" />
               Segarkan
             </button>
           </div>
 
-          <div className="flex rounded-lg border border-border bg-canvas p-0.5 w-fit overflow-x-auto">
+          <div className="flex w-fit items-center gap-1 overflow-x-auto rounded-full border border-hairline bg-surface-muted p-1">
             {SLA_TABS.map((tab) => (
               <button
                 key={tab.k}
                 type="button"
                 onClick={() => setSlaFilter(tab.k)}
                 className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap",
-                  slaFilter === tab.k ? "bg-white text-brand shadow-sm" : "text-ink/50 hover:text-ink"
+                  "whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  slaFilter === tab.k
+                    ? "bg-surface text-ink shadow-sm dark:bg-brand dark:text-white"
+                    : "text-ink-muted hover:text-ink"
                 )}
               >
                 {tab.l}
@@ -306,23 +333,23 @@ export function UptimeReportView() {
         </div>
 
         {error && (
-          <div className="mx-4 mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <div className="mx-5 mt-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs text-[#B91C1C] dark:border-[#7F1D1D]/50 dark:bg-[#2A1418] dark:text-[#FCA5A5]">
             {error}
           </div>
         )}
 
         {isLoading && !report ? (
-          <div className="flex flex-col items-center justify-center py-12 gap-3 text-ink/50">
+          <div className="flex flex-col items-center justify-center gap-3 py-12 text-ink-muted">
             <Loader2 className="h-7 w-7 animate-spin text-brand" />
-            <span className="text-xs font-medium">Memuat laporan uptime & SLA real-time...</span>
+            <span className="text-xs font-medium">Memuat laporan uptime &amp; SLA real-time...</span>
           </div>
         ) : items.length === 0 ? (
-          <EmptyState className="m-4" title="Tidak ada data uptime ditemukan" icon={Shield} />
+          <EmptyState className="m-5" title="Tidak ada data uptime ditemukan" icon={Shield} />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[780px]">
+            <table className="w-full min-w-[780px] text-left text-xs">
               <thead>
-                <tr className="border-b border-border bg-canvas/60">
+                <tr className="border-b border-hairline bg-surface-muted/60">
                   {[
                     "Aplikasi",
                     "Perangkat Daerah",
@@ -334,54 +361,54 @@ export function UptimeReportView() {
                   ].map((h) => (
                     <th
                       key={h}
-                      className="px-4 py-3 font-semibold uppercase tracking-wider text-[10px] text-ink/50 whitespace-nowrap"
+                      className="whitespace-nowrap px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-ink-muted"
                     >
                       {h}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
+              <tbody className="divide-y divide-hairline">
                 {items.map((item) => {
                   const slaCfg = SLA_STATUS_META[item.slaStatus] || SLA_STATUS_META.unmeasured;
                   const isExpanded = expandedRowId === item.id;
                   const deltaText = formatSlaDelta(item.slaDeltaPercent);
                   const deltaColor =
                     item.slaDeltaPercent == null
-                      ? "text-ink/45"
+                      ? "text-ink-muted"
                       : item.slaDeltaPercent >= 0
-                        ? "text-emerald-700"
+                        ? "text-status-online"
                         : item.slaStatus === "at_risk"
-                          ? "text-amber-700"
-                          : "text-red-700";
+                          ? "text-status-warning"
+                          : "text-status-offline";
 
                   return (
                     <React.Fragment key={item.id}>
                       <tr
                         onClick={() => setExpandedRowId(isExpanded ? null : item.id)}
-                        className="hover:bg-canvas/40 transition-colors cursor-pointer"
+                        className="cursor-pointer transition-colors hover:bg-surface-muted/50"
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5">
-                            <p className="font-semibold text-ink line-clamp-1">{item.appName}</p>
+                            <p className="line-clamp-1 font-semibold text-ink">{item.appName}</p>
                             {item.isWafProtected && (
-                              <span className="rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[9px] font-bold text-blue-700">
+                              <span className="rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-1.5 py-0.5 text-[9px] font-bold text-[#1D4ED8] dark:border-[#1E40AF]/50 dark:bg-[#172554]/50 dark:text-[#93C5FD]">
                                 WAF
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-ink/65">
+                        <td className="px-4 py-3 text-ink-secondary">
                           <span className="line-clamp-1" title={item.opdName}>
                             {item.opdCode.toUpperCase()}
                           </span>
                         </td>
                         <td className="px-4 py-3">
                           {item.uptimePercent == null ? (
-                            <span className="font-mono text-xs text-ink/45">Belum Diukur</span>
+                            <span className="font-mono text-xs text-ink-muted">Belum Diukur</span>
                           ) : (
                             <div className="flex items-center gap-2">
-                              <div className="flex-1 min-w-[60px] max-w-[100px] bg-slate-100 rounded-full h-1.5">
+                              <div className="h-1.5 min-w-[60px] max-w-[100px] flex-1 rounded-full bg-surface-muted">
                                 <div
                                   className={cn(
                                     "h-1.5 rounded-full",
@@ -391,26 +418,30 @@ export function UptimeReportView() {
                                         ? "bg-status-warning"
                                         : "bg-status-offline"
                                   )}
-                                  style={{ width: `${Math.max(0, Math.min(100, item.uptimePercent))}%` }}
+                                  style={{
+                                    width: `${Math.max(0, Math.min(100, item.uptimePercent))}%`,
+                                  }}
                                 />
                               </div>
-                              <span className="font-mono font-bold text-xs text-ink">
+                              <span className="font-mono text-xs font-bold text-ink tabular-nums">
                                 {item.uptimePercent.toFixed(2)}%
                               </span>
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-mono text-ink/60">
+                        <td className="px-4 py-3 font-mono text-ink-secondary tabular-nums">
                           {item.slaTargetPercent.toFixed(2)}%
                         </td>
-                        <td className={cn("px-4 py-3 font-mono font-bold", deltaColor)}>
+                        <td className={cn("px-4 py-3 font-mono font-bold tabular-nums", deltaColor)}>
                           {deltaText}
                         </td>
                         <td className="px-4 py-3 text-center">
                           <span
                             className={cn(
-                              "font-mono font-bold",
-                              item.inactiveEventCount > 0 ? "text-status-offline" : "text-status-online"
+                              "font-mono font-bold tabular-nums",
+                              item.inactiveEventCount > 0
+                                ? "text-status-offline"
+                                : "text-status-online"
                             )}
                           >
                             {item.inactiveEventCount}
@@ -419,7 +450,7 @@ export function UptimeReportView() {
                         <td className="px-4 py-3">
                           <span
                             className={cn(
-                              "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                              "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-semibold",
                               slaCfg.badgeClass
                             )}
                           >
@@ -429,25 +460,34 @@ export function UptimeReportView() {
                       </tr>
 
                       {isExpanded && (
-                        <tr className="bg-canvas/50">
-                          <td colSpan={7} className="px-4 py-3 text-[11px] text-ink/75">
+                        <tr className="bg-surface-muted/60">
+                          <td colSpan={7} className="px-5 py-3 text-[11px] text-ink-secondary">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                               <div>
-                                <span className="font-bold text-ink">Rincian Perhitungan SLA: </span>
+                                <span className="font-bold text-ink">
+                                  Rincian Perhitungan SLA:{" "}
+                                </span>
                                 {item.totalChecks > 0 ? (
                                   <span className="font-mono">
-                                    ({item.successfulChecks} cek berhasil / {item.totalChecks} total cek) × 100% ={" "}
-                                    <strong>{item.uptimePercent?.toFixed(2)}%</strong> · Target{" "}
-                                    {item.slaTargetPercent.toFixed(2)}% · Selisih{" "}
+                                    ({item.successfulChecks} cek berhasil / {item.totalChecks} total
+                                    cek) × 100% = <strong>{item.uptimePercent?.toFixed(2)}%</strong>{" "}
+                                    · Target {item.slaTargetPercent.toFixed(2)}% · Selisih{" "}
                                     <strong className={deltaColor}>{deltaText}</strong>
                                   </span>
                                 ) : (
-                                  <span>Belum terdapat catatan pengecekan pada periode {periodDays} hari ini.</span>
+                                  <span>
+                                    Belum terdapat catatan pengecekan pada periode {periodDays} hari
+                                    ini.
+                                  </span>
                                 )}
                               </div>
-                              <div className="text-ink/55">
-                                OPD: <span className="font-semibold text-ink/80">{item.opdName}</span> · Cek terakhir:{" "}
-                                <span className="font-mono">{formatWibDateTime(item.lastCheckedAt)}</span>
+                              <div className="text-ink-muted">
+                                OPD:{" "}
+                                <span className="font-semibold text-ink">{item.opdName}</span> · Cek
+                                terakhir:{" "}
+                                <span className="font-mono">
+                                  {formatWibDateTime(item.lastCheckedAt)}
+                                </span>
                               </div>
                             </div>
                           </td>
@@ -461,9 +501,10 @@ export function UptimeReportView() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-[11px] text-ink/45">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-5 py-3 text-[11px] text-ink-muted">
           <span>
-            Menampilkan {items.length} dari {summary?.totalMonitored ?? items.length} layanan · Periode: {periodDays} Hari Terakhir (klik baris untuk rincian SLA)
+            Menampilkan {items.length} dari {summary?.totalMonitored ?? items.length} layanan ·
+            Periode: {periodDays} Hari Terakhir (klik baris untuk rincian SLA)
           </span>
           <span className="font-mono">Diperbarui: {lastUpdatedWib}</span>
         </div>

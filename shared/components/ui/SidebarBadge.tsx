@@ -16,11 +16,13 @@ interface SidebarBadgeProps {
 }
 
 const variantClasses: Record<SidebarBadgeVariant, string> = {
-  neutral: "bg-slate-100 text-slate-600 border border-slate-200",
-  red: "bg-red-100 text-red-700 font-bold border border-red-200",
-  amber: "bg-amber-100 text-amber-800 font-bold border border-amber-200",
-  blue: "bg-blue-100 text-blue-700 font-bold border border-blue-200",
-  emerald: "bg-emerald-100 text-emerald-800 font-bold border border-emerald-200",
+  neutral: "bg-surface-muted text-ink-secondary border border-subtle",
+  red: "bg-[#FEF2F2] text-[#B91C1C] font-bold border border-[#FECACA] dark:bg-[#2A1418] dark:text-[#FCA5A5] dark:border-[#7F1D1D]/50",
+  amber:
+    "bg-[#FFFBEB] text-[#92400E] font-bold border border-[#FDE68A] dark:bg-[#291E0E] dark:text-[#FCD34D] dark:border-[#92400E]/50",
+  blue: "bg-[#EFF6FF] text-[#1D4ED8] font-bold border border-[#BFDBFE] dark:bg-[#172554]/50 dark:text-[#93C5FD] dark:border-[#1E40AF]/50",
+  emerald:
+    "bg-[#ECFDF5] text-[#15803D] font-bold border border-[#BBF7D0] dark:bg-[#0F261F] dark:text-[#6EE7B7] dark:border-[#065F46]/50",
   active: "bg-white/20 text-white font-medium",
 };
 
@@ -32,7 +34,7 @@ export function SidebarBadge({
   return (
     <span
       className={cn(
-        "text-[10px] px-2 py-0.5 rounded-full font-mono transition-colors",
+        "rounded-full px-2 py-0.5 font-mono text-[10px] transition-colors",
         variantClasses[variant],
         className
       )}

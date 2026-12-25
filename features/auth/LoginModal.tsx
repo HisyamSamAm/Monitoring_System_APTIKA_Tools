@@ -31,66 +31,80 @@ export function LoginModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Beralih Akun"
+    >
       <div
-        className="fixed inset-0 bg-ink/60 backdrop-blur-sm"
+        className="fixed inset-0 bg-black/55 backdrop-blur-sm"
         onClick={() => setLoginModalOpen(false)}
       />
 
-      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border bg-sidebar px-6 py-4 text-white">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand font-mono text-xs font-bold text-white">
-              SM
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-card border border-subtle bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-hairline bg-surface-muted px-6 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand font-mono text-xs font-bold text-white shadow-sm">
+              AP
             </span>
             <div>
-              <h3 className="text-sm font-bold tracking-tight">Beralih Akun</h3>
-              <p className="text-[11px] text-sidebar-muted">Monitoring System APTIKA Jabar</p>
+              <h3 className="text-sm font-bold tracking-tight text-ink">Beralih Akun</h3>
+              <p className="text-[11px] text-ink-muted">Monitoring System APTIKA Jabar</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setLoginModalOpen(false)}
-            className="rounded-lg p-1 text-sidebar-muted hover:bg-white/10 hover:text-white"
+            aria-label="Tutup dialog login"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface hover:text-ink"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
-              <div className="rounded-lg bg-red-50 p-3 text-xs text-red-600 border border-red-200">
+              <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#B91C1C] dark:border-[#7F1D1D]/60 dark:bg-[#2A1418] dark:text-[#FCA5A5]">
                 {error}
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-ink">Alamat Email</label>
-              <div className="relative mt-1">
-                <Mail className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" />
+              <label htmlFor="modal-email" className="block text-xs font-semibold text-ink">
+                Alamat Email
+              </label>
+              <div className="relative mt-1.5">
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <input
+                  id="modal-email"
                   type="email"
+                  autoComplete="email"
                   required
                   placeholder="nama@jabarprov.go.id"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-white py-2 pl-9 pr-3 text-xs text-ink focus:border-brand focus:outline-none"
+                  className="w-full rounded-full border border-subtle bg-surface-muted py-2.5 pl-10 pr-4 text-xs text-ink placeholder:text-ink-muted transition-colors focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-ink">Password</label>
-              <div className="relative mt-1">
-                <Lock className="absolute left-3 top-2.5 h-4 w-4 text-ink/40" />
+              <label htmlFor="modal-password" className="block text-xs font-semibold text-ink">
+                Password
+              </label>
+              <div className="relative mt-1.5">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <input
+                  id="modal-password"
                   type="password"
+                  autoComplete="current-password"
                   required
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-white py-2 pl-9 pr-3 text-xs text-ink focus:border-brand focus:outline-none"
+                  className="w-full rounded-full border border-subtle bg-surface-muted py-2.5 pl-10 pr-4 text-xs text-ink placeholder:text-ink-muted transition-colors focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/20"
                 />
               </div>
             </div>
@@ -98,7 +112,7 @@ export function LoginModal() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full rounded-lg bg-brand py-2 text-xs font-bold text-white shadow-sm hover:bg-brand/90 transition-colors flex items-center justify-center gap-2"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-brand py-2.5 text-xs font-semibold text-white shadow-soft transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               Masuk Sistem
