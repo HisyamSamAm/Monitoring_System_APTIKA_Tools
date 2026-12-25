@@ -21,6 +21,8 @@ export interface MonitoringNotification {
   targetUrl?: string;
 }
 
+export type LayoutMode = "default" | "compact" | "focus";
+
 interface MonitoringDataContextType {
   applications: any[];
   statusEvents: any[];
@@ -33,6 +35,10 @@ interface MonitoringDataContextType {
   lastUpdatedAt: Date | null;
   isLoading: boolean;
   error: string | null;
+  autoRefreshEnabled: boolean;
+  setAutoRefreshEnabled: (enabled: boolean) => void;
+  layoutMode: LayoutMode;
+  setLayoutMode: (mode: LayoutMode) => void;
   refreshAll: () => Promise<void>;
   markNotificationRead: (id: string) => Promise<void>;
 }
@@ -56,6 +62,39 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [autoRefreshEnabled, setAutoRefreshEnabledState] = useState(true);
+  const [layoutMode, setLayoutModeState] = useState<LayoutMode>("default");
+
+  useEffect(() => {
+    try {
+      const savedAuto = window.localStorage.getItem("aptika.autoRefresh");
+      if (savedAuto === "false") setAutoRefreshEnabledState(false);
+      const savedLayout = window.localStorage.getItem("aptika.layoutMode");
+      if (savedLayout === "default" || savedLayout === "compact" || savedLayout === "focus") {
+        setLayoutModeState(savedLayout);
+      }
+    } catch {
+      // ignore storage unavailability in restricted browser contexts
+    }
+  }, []);
+
+  const setAutoRefreshEnabled = useCallback((enabled: boolean) => {
+    setAutoRefreshEnabledState(enabled);
+    try {
+      window.localStorage.setItem("aptika.autoRefresh", String(enabled));
+    } catch {
+      // ignore storage unavailability
+    }
+  }, []);
+
+  const setLayoutMode = useCallback((mode: LayoutMode) => {
+    setLayoutModeState(mode);
+    try {
+      window.localStorage.setItem("aptika.layoutMode", mode);
+    } catch {
+      // ignore storage unavailability
+    }
+  }, []);
 
   const refreshAll = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -92,14 +131,14 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
 
     const tick = () => {
       const vis = typeof document !== "undefined" ? document.visibilityState : "visible";
-      if (shouldPollNow(vis, isAuthenticated)) {
+      if (shouldPollNow(vis, isAuthenticated, autoRefreshEnabled)) {
         refreshAll();
       }
     };
 
     const timer = setInterval(tick, POLL_INTERVAL_MS);
     const onVisChange = () => {
-      if (document.visibilityState === "visible") refreshAll();
+      if (document.visibilityState === "visible" && autoRefreshEnabled) refreshAll();
     };
     const onExternalChange = () => refreshAll();
 
@@ -113,7 +152,7 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
       window.removeEventListener("appDataChanged", onExternalChange);
       window.removeEventListener("incidentDataChanged", onExternalChange);
     };
-  }, [isAuthenticated, refreshAll]);
+  }, [isAuthenticated, autoRefreshEnabled, refreshAll]);
 
   const unreadCount = useMemo(() => countUnreadNotifications(notifications), [notifications]);
 
@@ -169,6 +208,10 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
         lastUpdatedAt,
         isLoading,
         error,
+        autoRefreshEnabled,
+        setAutoRefreshEnabled,
+        layoutMode,
+        setLayoutMode,
         refreshAll,
         markNotificationRead,
       }}

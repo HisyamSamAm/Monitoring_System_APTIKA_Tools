@@ -1,5 +1,9 @@
-export function shouldPollNow(visibilityState: string, isAuthenticated: boolean): boolean {
-  return isAuthenticated && visibilityState === "visible";
+export function shouldPollNow(
+  visibilityState: string,
+  isAuthenticated: boolean,
+  autoRefreshEnabled = true
+): boolean {
+  return isAuthenticated && autoRefreshEnabled && visibilityState === "visible";
 }
 
 export function unwrapListResponse<T = any>(payload: unknown): T[] {

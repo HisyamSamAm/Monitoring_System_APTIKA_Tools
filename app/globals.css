@@ -2,9 +2,53 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: 243 244 246;
+  --bg-surface: 255 255 255;
+  --bg-surface-muted: 248 249 250;
+  --bg-surface-subtle: 243 244 246;
+  --border-subtle: 229 231 235;
+  --border-hairline: 241 245 249;
+  --text-primary: 17 19 24;
+  --text-secondary: 55 65 81;
+  --text-muted: 82 88 102;
+  --brand-primary: 37 99 235;
+  --brand-soft: 239 246 255;
+  --status-online: 22 163 74;
+  --status-warning: 217 119 6;
+  --status-offline: 220 38 38;
+  --status-maintenance: 124 58 237;
+  --focal-bg: 14 17 23;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+  --hatch-stripe: rgba(148, 163, 184, 0.35);
+}
+
+.dark {
+  --bg-canvas: 10 11 14;
+  --bg-surface: 19 21 27;
+  --bg-surface-muted: 26 29 38;
+  --bg-surface-subtle: 14 16 21;
+  --border-subtle: 35 38 50;
+  --border-hairline: 31 34 44;
+  --text-primary: 250 250 250;
+  --text-secondary: 161 161 170;
+  --text-muted: 140 146 164;
+  --brand-primary: 37 99 235;
+  --brand-soft: 23 34 59;
+  --status-online: 34 197 94;
+  --status-warning: 245 158 11;
+  --status-offline: 239 68 68;
+  --status-maintenance: 167 139 250;
+  --focal-bg: 16 21 38;
+  --scrollbar-thumb: #2b3040;
+  --scrollbar-thumb-hover: #3f465c;
+  --hatch-stripe: rgba(148, 163, 184, 0.2);
+}
+
 @layer base {
   * {
-    @apply border-border;
+    @apply border-subtle;
   }
 
   html {
@@ -12,38 +56,43 @@
   }
 
   body {
-    @apply bg-canvas text-ink;
+    @apply bg-canvas text-ink transition-colors duration-200;
   }
 
   :focus-visible {
-    outline: 2px solid theme("colors.brand.DEFAULT");
+    outline: 2px solid rgb(var(--brand-primary));
     outline-offset: 2px;
   }
 
-  /* Custom scrollbar */
   ::-webkit-scrollbar {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #CBD5E1;
+    background: var(--scrollbar-thumb);
     border-radius: 99px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #94A3B8;
+    background: var(--scrollbar-thumb-hover);
   }
 }
 
 @layer utilities {
-  .animate-fade-in {
-    animation: fadeIn 0.15s ease-out;
+  .bg-hatched-pattern {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent,
+      transparent 4px,
+      var(--hatch-stripe) 4px,
+      var(--hatch-stripe) 7px
+    );
   }
-  @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(-4px); }
-    to   { opacity: 1; transform: translateY(0); }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   .line-clamp-1 {

@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: "class",
   content: [
     "./app/**/*.{ts,tsx}",
     "./features/**/*.{ts,tsx}",
@@ -9,48 +10,57 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "#F5F6F8",
-        ink: "#12161F",
-        border: "#E3E6EC",
+        canvas: "rgb(var(--bg-canvas) / <alpha-value>)",
+        surface: {
+          DEFAULT: "rgb(var(--bg-surface) / <alpha-value>)",
+          muted: "rgb(var(--bg-surface-muted) / <alpha-value>)",
+          subtle: "rgb(var(--bg-surface-subtle) / <alpha-value>)",
+        },
+        subtle: "rgb(var(--border-subtle) / <alpha-value>)",
+        hairline: "rgb(var(--border-hairline) / <alpha-value>)",
+        border: "rgb(var(--border-subtle) / <alpha-value>)",
+        ink: {
+          DEFAULT: "rgb(var(--text-primary) / <alpha-value>)",
+          secondary: "rgb(var(--text-secondary) / <alpha-value>)",
+          muted: "rgb(var(--text-muted) / <alpha-value>)",
+        },
+        focal: "rgb(var(--focal-bg) / <alpha-value>)",
         sidebar: {
-          DEFAULT: "#0F1522",
-          foreground: "#E7EAF2",
-          muted: "#8792A8",
-          active: "#182338",
+          DEFAULT: "rgb(var(--bg-surface) / <alpha-value>)",
+          foreground: "rgb(var(--text-primary) / <alpha-value>)",
+          muted: "rgb(var(--text-muted) / <alpha-value>)",
+          active: "rgb(var(--bg-surface-muted) / <alpha-value>)",
         },
         brand: {
-          DEFAULT: "#2451B0",
+          DEFAULT: "rgb(var(--brand-primary) / <alpha-value>)",
           foreground: "#FFFFFF",
-          soft: "#E7EEFC",
+          soft: "rgb(var(--brand-soft) / <alpha-value>)",
         },
         status: {
-          online: "#0E9F6E",
-          warning: "#D97706",
-          offline: "#DC2626",
-          maintenance: "#7C5CFC",
+          online: "rgb(var(--status-online) / <alpha-value>)",
+          warning: "rgb(var(--status-warning) / <alpha-value>)",
+          offline: "rgb(var(--status-offline) / <alpha-value>)",
+          maintenance: "rgb(var(--status-maintenance) / <alpha-value>)",
         },
       },
       fontFamily: {
-        // "Plus Jakarta Sans" / "IBM Plex Mono" dipakai kalau tersedia di sistem
-        // pengguna, dengan fallback aman kalau tidak — tidak bergantung pada fetch
-        // Google Fonts saat build.
-        sans: [
-          '"Plus Jakarta Sans"',
-          '"Segoe UI"',
-          "ui-sans-serif",
-          "system-ui",
-          "sans-serif",
-        ],
+        sans: ["var(--font-sans)", '"Inter"', "ui-sans-serif", "system-ui", "sans-serif"],
         mono: [
-          '"IBM Plex Mono"',
+          "var(--font-mono)",
+          '"JetBrains Mono"',
           '"SFMono-Regular"',
           "ui-monospace",
-          "Menlo",
           "monospace",
         ],
       },
       borderRadius: {
         xl: "0.875rem",
+        card: "1.5rem",
+      },
+      boxShadow: {
+        soft: "0 4px 18px rgba(15, 23, 42, 0.05)",
+        "soft-lg": "0 10px 28px rgba(15, 23, 42, 0.10)",
+        "soft-dark": "0 6px 20px rgba(0, 0, 0, 0.35)",
       },
     },
   },
