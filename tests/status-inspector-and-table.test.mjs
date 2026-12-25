@@ -23,3 +23,12 @@ test("StatusEventTable uses flat divide-y layout, truncate for long names, and w
   assert.match(src, /min-w-0/);
   assert.match(src, /truncate/);
 });
+
+test("StatusManagementView composes Master-Detail split with StatusInspectorPanel while retaining StatusDetailModal and mapRawStatusEvent", () => {
+  const src = fs.readFileSync("features/status-events/StatusManagementView.tsx", "utf8");
+  assert.match(src, /StatusInspectorPanel/);
+  assert.match(src, /StatusDetailModal/);
+  assert.match(src, /mapRawStatusEvent/);
+  assert.match(src, /lg:grid-cols-12/);
+  assert.doesNotMatch(src, /function StatusDetailDrawer/);
+});
