@@ -129,7 +129,10 @@ export function buildOpdStabilityMatrix(
     })
     .slice(0, 4);
 
-  const eventMap = new Map<string, { critical: number; warning: number; resolved: number }>();
+  const eventMap = new Map<
+    string,
+    { critical: number; warning: number; resolved: number; maintenance: number }
+  >();
   for (const ev of Array.isArray(statusEvents) ? statusEvents : []) {
     const appId = ev?.applicationId ?? ev?.application?.id ?? ev?.appId;
     const opdCode = String(
@@ -148,11 +151,18 @@ export function buildOpdStabilityMatrix(
     const dayKey = toWibDateKey(dt);
     const mapKey = `${opdCode}::${dayKey}`;
 
-    const entry = eventMap.get(mapKey) ?? { critical: 0, warning: 0, resolved: 0 };
-    const st = String(ev?.status || "open").toLowerCase();
-    const sev = String(ev?.severity || "critical").toLowerCase();
-    if (st === "resolved" || st === "selesai" || st === "pulih") {
+    const entry = eventMap.get(mapKey) ?? {
+      critical: 0,
+      warning: 0,
+      resolved: 0,
+      maintenance: 0,
+    };
+    const st = String(ev?.status || "open").trim().toLowerCase();
+    const sev = String(ev?.severity || "critical").trim().toLowerCase();
+    if (st === "resolved" || st === "selesai" || st === "pulih" || st === "online") {
       entry.resolved += 1;
+    } else if (st === "maintenance" || st === "suppressed" || st === "pemeliharaan") {
+      entry.maintenance += 1;
     } else if (sev === "major" || sev === "warning") {
       entry.warning += 1;
     } else {
@@ -194,6 +204,13 @@ export function buildOpdStabilityMatrix(
           dayKey: day.key,
           state: "degraded",
           summary: `${day.dateLabel}: ${opd.warning} layanan lambat`,
+        };
+      }
+      if (hit && hit.maintenance > 0) {
+        return {
+          dayKey: day.key,
+          state: "striped",
+          summary: `${day.dateLabel}: ${hit.maintenance} pemeliharaan terjadwal`,
         };
       }
       if (hit && hit.resolved > 0) {

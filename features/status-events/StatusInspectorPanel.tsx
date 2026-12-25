@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -46,6 +46,10 @@ export function StatusInspectorPanel({
   const { canEditIncidents } = useAuth();
   const [noteInput, setNoteInput] = useState("");
   const [isRechecking, setIsRechecking] = useState(false);
+
+  useEffect(() => {
+    setNoteInput("");
+  }, [eventItem.id]);
 
   const st = SERVICE_EVENT_STATUS_META[eventItem.canonicalStatus];
   const isRecovered = eventItem.canonicalStatus === "active";
@@ -170,14 +174,14 @@ export function StatusInspectorPanel({
         </div>
       </div>
 
-      {/* Diagonal-Hatched SLA Progress Track */}
+      {/* Diagonal-Hatched Status Stage Track */}
       <div className="rounded-[16px] border border-hairline bg-surface p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-ink">
             {SEVERITY_LABEL[eventItem.severity] || SEVERITY_LABEL.info}
           </span>
           <div className="flex items-center gap-2 font-mono text-[11px] text-ink-muted tabular-nums">
-            <span>Durasi:</span>
+            <span>Tahap: {st.label} · Durasi:</span>
             <span className="font-semibold text-ink">
               {eventItem.duration.replace(" (Selesai)", "")}
             </span>
@@ -189,7 +193,7 @@ export function StatusInspectorPanel({
           aria-valuenow={slaFillPct}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Indikator keandalan layanan"
+          aria-label="Tahap status pemulihan layanan"
         >
           <div
             className={cn("h-full rounded-full transition-all duration-300", slaFillClass)}

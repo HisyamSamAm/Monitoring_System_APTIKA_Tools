@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { apiFetch } from "@/shared/lib/api-client";
 import { useAuth } from "@/shared/lib/auth-context";
 import {
@@ -63,7 +63,12 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [autoRefreshEnabled, setAutoRefreshEnabledState] = useState(true);
+  const autoRefreshRef = useRef(true);
   const [layoutMode, setLayoutModeState] = useState<LayoutMode>("default");
+
+  useEffect(() => {
+    autoRefreshRef.current = autoRefreshEnabled;
+  }, [autoRefreshEnabled]);
 
   useEffect(() => {
     try {
@@ -124,10 +129,30 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
     [refreshAll]
   );
 
-  // shortcut: single visibility-aware 15s polling loop instead of SSE/WebSocket to stay resilient behind free-tier proxy idle timeouts; upgrade to SSE if sub-5s push is needed
+  // Initial fetch & window/visibility listeners (independent of autoRefreshEnabled toggling)
   useEffect(() => {
     if (!isAuthenticated) return;
     refreshAll();
+
+    const onVisChange = () => {
+      if (document.visibilityState === "visible" && autoRefreshRef.current) refreshAll();
+    };
+    const onExternalChange = () => refreshAll();
+
+    document.addEventListener("visibilitychange", onVisChange);
+    window.addEventListener("appDataChanged", onExternalChange);
+    window.addEventListener("incidentDataChanged", onExternalChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisChange);
+      window.removeEventListener("appDataChanged", onExternalChange);
+      window.removeEventListener("incidentDataChanged", onExternalChange);
+    };
+  }, [isAuthenticated, refreshAll]);
+
+  // shortcut: single visibility-aware 15s polling loop instead of SSE/WebSocket to stay resilient behind free-tier proxy idle timeouts; upgrade to SSE if sub-5s push is needed
+  useEffect(() => {
+    if (!isAuthenticated || !autoRefreshEnabled) return;
 
     const tick = () => {
       const vis = typeof document !== "undefined" ? document.visibilityState : "visible";
@@ -137,21 +162,7 @@ export function MonitoringDataProvider({ children }: { children: React.ReactNode
     };
 
     const timer = setInterval(tick, POLL_INTERVAL_MS);
-    const onVisChange = () => {
-      if (document.visibilityState === "visible" && autoRefreshEnabled) refreshAll();
-    };
-    const onExternalChange = () => refreshAll();
-
-    document.addEventListener("visibilitychange", onVisChange);
-    window.addEventListener("appDataChanged", onExternalChange);
-    window.addEventListener("incidentDataChanged", onExternalChange);
-
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisChange);
-      window.removeEventListener("appDataChanged", onExternalChange);
-      window.removeEventListener("incidentDataChanged", onExternalChange);
-    };
+    return () => clearInterval(timer);
   }, [isAuthenticated, autoRefreshEnabled, refreshAll]);
 
   const unreadCount = useMemo(() => countUnreadNotifications(notifications), [notifications]);

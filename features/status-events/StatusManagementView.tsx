@@ -373,6 +373,7 @@ export function StatusManagementView() {
         <aside className="hidden rounded-card bg-surface p-4 shadow-soft dark:border dark:border-subtle lg:sticky lg:top-[88px] lg:col-span-6 lg:block">
           {activeDesktopEvent ? (
             <StatusInspectorPanel
+              key={activeDesktopEvent.id}
               eventItem={activeDesktopEvent}
               onUpdateStatus={handleUpdateStatus}
               onRecheck={handleRefreshAll}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
@@ -33,6 +33,11 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
   const router = useRouter();
   const { isSuperAdmin } = useAuth();
   const { applications, departments } = useMonitoringData();
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -67,6 +72,44 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
     [isSuperAdmin]
   );
 
+  const normalizedQuery = query.trim().toLowerCase();
+
+  const filteredRoutes = useMemo(() => {
+    if (!normalizedQuery) return quickRoutes;
+    return quickRoutes.filter(
+      (r) =>
+        r.label.toLowerCase().includes(normalizedQuery) ||
+        r.href.toLowerCase().includes(normalizedQuery)
+    );
+  }, [quickRoutes, normalizedQuery]);
+
+  const filteredDepartments = useMemo(() => {
+    const matched = normalizedQuery
+      ? departments.filter(
+          (dept) =>
+            dept.name.toLowerCase().includes(normalizedQuery) ||
+            dept.code.toLowerCase().includes(normalizedQuery)
+        )
+      : departments;
+    return matched.slice(0, normalizedQuery ? 50 : 12);
+  }, [departments, normalizedQuery]);
+
+  const filteredApplications = useMemo(() => {
+    const matched = normalizedQuery
+      ? applications.filter((app: any) => {
+          const hay =
+            `${app.name || ""} ${app.url || ""} ${app.department?.name || ""} ${app.department?.code || ""}`.toLowerCase();
+          return hay.includes(normalizedQuery);
+        })
+      : applications;
+    return matched.slice(0, normalizedQuery ? 60 : 40);
+  }, [applications, normalizedQuery]);
+
+  const hasAnyResult =
+    filteredRoutes.length > 0 ||
+    filteredDepartments.length > 0 ||
+    filteredApplications.length > 0;
+
   const navigate = (href: string) => {
     onOpenChange(false);
     router.push(href);
@@ -80,12 +123,14 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
           aria-describedby={undefined}
           className="fixed left-1/2 top-[14%] z-50 w-[92vw] max-w-xl -translate-x-1/2 overflow-hidden rounded-card border border-subtle bg-surface shadow-soft-lg dark:shadow-soft-dark focus:outline-none"
         >
-          <Dialog.Title className="sr-only">Pencarian Cepat Layanan & Navigasi</Dialog.Title>
-          <Command label="Pencarian cepat" className="flex flex-col">
+          <Dialog.Title className="sr-only">Pencarian Cepat Layanan &amp; Navigasi</Dialog.Title>
+          <Command label="Pencarian cepat" shouldFilter={false} className="flex flex-col">
             <div className="flex items-center gap-3 border-b border-hairline px-4 py-3.5">
               <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
               <Command.Input
                 autoFocus
+                value={query}
+                onValueChange={setQuery}
                 placeholder="Cari aplikasi, domain, OPD, atau halaman..."
                 className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
               />
@@ -95,36 +140,40 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
             </div>
 
             <Command.List className="max-h-[380px] overflow-y-auto p-2 text-xs">
-              <Command.Empty className="py-10 text-center text-ink-muted">
-                Tidak ada layanan, OPD, atau halaman yang cocok.
-              </Command.Empty>
+              {!hasAnyResult && (
+                <div className="py-10 text-center text-ink-muted">
+                  Tidak ada layanan, OPD, atau halaman yang cocok.
+                </div>
+              )}
 
-              <Command.Group
-                heading="Navigasi Cepat"
-                className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted"
-              >
-                {quickRoutes.map((route) => {
-                  const Icon = route.icon;
-                  return (
-                    <Command.Item
-                      key={route.href}
-                      value={route.label}
-                      onSelect={() => navigate(route.href)}
-                      className="mt-0.5 flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-ink-secondary aria-selected:bg-surface-muted aria-selected:text-ink"
-                    >
-                      <Icon className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
-                      <span className="truncate">{route.label}</span>
-                    </Command.Item>
-                  );
-                })}
-              </Command.Group>
+              {filteredRoutes.length > 0 && (
+                <Command.Group
+                  heading="Navigasi Cepat"
+                  className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted"
+                >
+                  {filteredRoutes.map((route) => {
+                    const Icon = route.icon;
+                    return (
+                      <Command.Item
+                        key={route.href}
+                        value={route.label}
+                        onSelect={() => navigate(route.href)}
+                        className="mt-0.5 flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-ink-secondary aria-selected:bg-surface-muted aria-selected:text-ink"
+                      >
+                        <Icon className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
+                        <span className="truncate">{route.label}</span>
+                      </Command.Item>
+                    );
+                  })}
+                </Command.Group>
+              )}
 
-              {departments.length > 0 && (
+              {filteredDepartments.length > 0 && (
                 <Command.Group
                   heading="Perangkat Daerah"
                   className="mt-2 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted"
                 >
-                  {departments.slice(0, 12).map((dept) => (
+                  {filteredDepartments.map((dept) => (
                     <Command.Item
                       key={dept.code}
                       value={`${dept.name} ${dept.code}`}
@@ -132,7 +181,10 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
                       className="mt-0.5 flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium text-ink-secondary aria-selected:bg-surface-muted aria-selected:text-ink"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <Building2 className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                        <Building2
+                          className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                          aria-hidden="true"
+                        />
                         <span className="truncate">{dept.name}</span>
                       </span>
                       <span className="shrink-0 font-mono text-[11px] text-ink-muted">
@@ -143,12 +195,12 @@ export function CommandSearchDialog({ open, onOpenChange }: CommandSearchDialogP
                 </Command.Group>
               )}
 
-              {applications.length > 0 && (
+              {filteredApplications.length > 0 && (
                 <Command.Group
                   heading="Layanan Digital"
                   className="mt-2 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-muted"
                 >
-                  {applications.slice(0, 40).map((app: any) => {
+                  {filteredApplications.map((app: any) => {
                     const status = String(app.status || "ONLINE").toUpperCase();
                     const isDown = status === "OFFLINE" || status === "CRITICAL";
                     const isWarn = status === "WARNING";

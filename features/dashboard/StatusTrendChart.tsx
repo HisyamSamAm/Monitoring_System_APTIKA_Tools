@@ -155,10 +155,10 @@ export function StatusTrendChart({
       </div>
 
       {/* Diagonal-Striped Thick Pill Bars (CodeXr v21 / v14 Signature) */}
-      <div className="mt-5 flex h-[176px] items-end gap-2.5 pt-2 sm:gap-3">
+      <div className="mt-5 flex h-[184px] items-end gap-1.5 pt-2 sm:gap-2.5">
         {bars.map((bar, idx) => {
           const normalized = (bar.uptimePct - minBarVal) / valueSpan;
-          const heightPct = Math.round(46 + normalized * 54);
+          const heightPct = Math.round(38 + normalized * 50);
           const colorClass = bar.isPeak
             ? "bg-brand"
             : BAR_PALETTES[idx % BAR_PALETTES.length];
@@ -168,12 +168,22 @@ export function StatusTrendChart({
               key={bar.key}
               onMouseEnter={() => setHoveredKey(bar.key)}
               onMouseLeave={() => setHoveredKey(null)}
-              className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
+              className="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
             >
+              <span
+                className={cn(
+                  "rounded-full border border-hairline px-1.5 py-0.5 font-mono text-[9px] font-semibold shadow-sm tabular-nums whitespace-nowrap sm:text-[10px]",
+                  bar.isPeak
+                    ? "bg-[#111318] text-white dark:bg-white dark:text-[#0A0B0E]"
+                    : "bg-surface text-ink dark:bg-[#0E1015] dark:text-zinc-100"
+                )}
+              >
+                {bar.uptimePct.toFixed(1)}%
+              </span>
               <div
                 style={{ height: `${heightPct}%` }}
                 className={cn(
-                  "relative flex w-full min-w-0 items-start justify-center overflow-hidden rounded-2xl transition-transform duration-200 group-hover:-translate-y-0.5",
+                  "relative w-full min-w-0 overflow-hidden rounded-2xl transition-transform duration-200 group-hover:-translate-y-0.5",
                   colorClass
                 )}
               >
@@ -186,20 +196,10 @@ export function StatusTrendChart({
                       "repeating-linear-gradient(-35deg, transparent, transparent 7px, rgba(255,255,255,0.16) 7px, rgba(255,255,255,0.16) 11px)",
                   }}
                 />
-                <span
-                  className={cn(
-                    "relative z-10 mt-2.5 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold shadow-sm tabular-nums whitespace-nowrap",
-                    bar.isPeak
-                      ? "bg-[#111318] text-white dark:bg-white dark:text-[#0A0B0E]"
-                      : "bg-white text-[#111318] dark:bg-[#0E1015] dark:text-zinc-100"
-                  )}
-                >
-                  {bar.uptimePct.toFixed(1)}%
-                </span>
               </div>
               <span
                 className={cn(
-                  "text-[11px] truncate",
+                  "truncate text-[11px]",
                   bar.isPeak ? "font-bold text-ink" : "font-medium text-ink-muted"
                 )}
               >

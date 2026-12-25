@@ -181,12 +181,13 @@ export function computeDashboardTelemetry(
     trendDeltaPct = Number((uptimeSeries[uptimeSeries.length - 1] - uptimeSeries[0]).toFixed(2));
   }
 
-  // Derive smooth latency distribution wave from real sorted latencies (bucketed into 7 points)
+  // Sample real latency distribution evenly from min through max (up to 7 quantiles)
   const latencyWave: number[] = [];
   if (latencyItems.length >= 2) {
-    const step = Math.max(1, Math.floor(latencyItems.length / 7));
-    for (let i = 0; i < latencyItems.length && latencyWave.length < 7; i += step) {
-      latencyWave.push(latencyItems[i].latencyMs);
+    const slots = Math.min(7, latencyItems.length);
+    for (let i = 0; i < slots; i += 1) {
+      const idx = Math.round((i / (slots - 1)) * (latencyItems.length - 1));
+      latencyWave.push(latencyItems[idx].latencyMs);
     }
   }
 
@@ -207,10 +208,20 @@ export function computeDashboardTelemetry(
     slowestApp: latencyItems.length > 0 ? latencyItems[latencyItems.length - 1] : null,
     trendDeltaPct,
     sparklines: {
-      uptime: uptimeSeries.length >= 2 ? uptimeSeries : [uptimePct * 0.96, uptimePct * 0.99, uptimePct * 0.98, uptimePct],
-      offline: offlineSeries.length >= 2 ? offlineSeries : [offline, Math.max(0, offline - 1), offline + 1, offline],
-      latency: latencyWave.length >= 2 ? latencyWave : [avgLatencyMs * 0.85, avgLatencyMs * 1.1, avgLatencyMs * 0.92, avgLatencyMs],
-      sla: uptimeSeries.length >= 2 ? uptimeSeries : [slaCompliancePct * 0.97, slaCompliancePct * 0.99, slaCompliancePct],
+      uptime:
+        uptimeSeries.length >= 2
+          ? uptimeSeries
+          : [uptimePct, uptimePct, uptimePct, uptimePct],
+      offline:
+        offlineSeries.length >= 2 ? offlineSeries : [offline, offline, offline, offline],
+      latency:
+        latencyWave.length >= 2
+          ? latencyWave
+          : [avgLatencyMs, avgLatencyMs, avgLatencyMs, avgLatencyMs],
+      sla:
+        uptimeSeries.length >= 2
+          ? uptimeSeries
+          : [slaCompliancePct, slaCompliancePct, slaCompliancePct, slaCompliancePct],
     },
   };
 }

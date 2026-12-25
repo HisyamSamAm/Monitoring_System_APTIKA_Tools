@@ -228,11 +228,25 @@ export function MonitoringSidebar({ isOpen = false, onClose }: MonitoringSidebar
   return (
     <>
       {/* Desktop Floating 3-Capsule Icon Rail (CodeXr v14 / Relay style) */}
+      {layoutMode === "focus" && (
+        <button
+          type="button"
+          onClick={() => setLayoutMode("default")}
+          aria-label="Keluar mode fokus"
+          title="Tampilkan rail navigasi"
+          className="fixed bottom-6 left-4 z-40 hidden h-10 w-10 items-center justify-center rounded-full border border-subtle bg-surface text-brand shadow-soft transition-colors hover:bg-surface-muted lg:flex dark:shadow-soft-dark"
+        >
+          <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
       <aside
         aria-label="Navigasi utama"
+        aria-hidden={layoutMode === "focus"}
         className={cn(
-          "fixed bottom-6 left-5 top-[84px] z-40 hidden w-[52px] flex-col items-center justify-between lg:flex transition-opacity duration-200",
-          layoutMode === "focus" ? "opacity-25 hover:opacity-100" : "opacity-100"
+          "fixed bottom-6 left-5 top-[84px] z-40 hidden w-[52px] flex-col items-center justify-between transition-all duration-200 lg:flex",
+          layoutMode === "focus"
+            ? "-translate-x-24 opacity-0 pointer-events-none"
+            : "translate-x-0 opacity-100"
         )}
       >
         {/* Capsule 1: Dual-Mode Theme Switcher */}
