@@ -16,47 +16,39 @@ const statusStyles: Record<
 > = {
   total: {
     icon: LayoutGrid,
-    iconBg: "bg-blue-100",
+    iconBg: "bg-brand-soft",
     iconColor: "text-brand",
     valueColor: "text-ink",
-    labelColor: "text-ink/55",
+    labelColor: "text-ink-muted",
   },
   online: {
     icon: CheckCircle2,
-    iconBg: "bg-emerald-100",
+    iconBg: "bg-emerald-50 dark:bg-[#0F261F]",
     iconColor: "text-status-online",
     valueColor: "text-status-online",
-    labelColor: "text-status-online/80",
+    labelColor: "text-ink-muted",
   },
   warning: {
     icon: AlertTriangle,
-    iconBg: "bg-amber-100",
+    iconBg: "bg-amber-50 dark:bg-[#291E0E]",
     iconColor: "text-status-warning",
     valueColor: "text-status-warning",
-    labelColor: "text-status-warning/80",
+    labelColor: "text-ink-muted",
   },
   offline: {
     icon: XCircle,
-    iconBg: "bg-red-100",
+    iconBg: "bg-red-50 dark:bg-[#2A1418]",
     iconColor: "text-status-offline",
     valueColor: "text-status-offline",
-    labelColor: "text-status-offline/80",
+    labelColor: "text-ink-muted",
   },
   maintenance: {
     icon: Wrench,
-    iconBg: "bg-purple-100",
+    iconBg: "bg-purple-50 dark:bg-[#211936]",
     iconColor: "text-status-maintenance",
     valueColor: "text-ink",
-    labelColor: "text-ink/55",
+    labelColor: "text-ink-muted",
   },
-};
-
-const statusBorderColors: Record<StatusKey, string> = {
-  total: "border-border",
-  online: "border-emerald-200",
-  warning: "border-amber-200",
-  offline: "border-red-200",
-  maintenance: "border-purple-200",
 };
 
 interface StatusCardProps {
@@ -66,7 +58,6 @@ interface StatusCardProps {
 export function StatusCard({ metric }: StatusCardProps) {
   const style = statusStyles[metric.key];
   const Icon = style.icon;
-  const borderColor = statusBorderColors[metric.key];
 
   const numericValue = Number(metric.value);
   const formattedValue = Number.isFinite(numericValue)
@@ -74,27 +65,22 @@ export function StatusCard({ metric }: StatusCardProps) {
     : String(metric.value ?? "0");
 
   return (
-    <div
-      className={cn(
-        "rounded-xl border bg-white p-4 shadow-sm hover:shadow transition-shadow",
-        borderColor
-      )}
-    >
+    <div className="rounded-card bg-surface p-5 shadow-soft transition-shadow hover:shadow-soft-lg dark:border dark:border-subtle dark:shadow-soft-dark">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-ink/45">{metric.label}</p>
+        <p className="text-xs font-semibold text-ink-secondary">{metric.label}</p>
         <span
           className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
             style.iconBg
           )}
         >
           <Icon className={cn("h-4 w-4", style.iconColor)} aria-hidden="true" />
         </span>
       </div>
-      <p className={cn("mt-2 font-mono text-3xl font-bold tabular-nums", style.valueColor)}>
+      <p className={cn("mt-3 text-3xl font-bold tracking-tight tabular-nums", style.valueColor)}>
         {formattedValue}
       </p>
-      <p className={cn("mt-1 text-xs font-medium", style.labelColor)}>{metric.subLabel}</p>
+      <p className={cn("mt-1 text-xs", style.labelColor)}>{metric.subLabel}</p>
     </div>
   );
 }
