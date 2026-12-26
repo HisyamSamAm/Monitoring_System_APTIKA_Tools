@@ -108,18 +108,8 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
     >
       <LoginBackdrop overlayRef={overlayRef} />
 
-      {/* Minimal Top Bar: Brand Anchor + Theme Toggle */}
-      <header className="relative z-20 flex items-center justify-between px-5 py-5 sm:px-8">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-ink font-mono text-xs font-bold text-surface shadow-soft dark:bg-brand dark:text-white">
-            AP
-          </span>
-          <div className="leading-tight">
-            <p className="text-sm font-bold tracking-tight text-ink">APTIKA Monitor</p>
-            <p className="text-[11px] text-ink-muted">Diskominfo Provinsi Jawa Barat</p>
-          </div>
-        </div>
-
+      {/* Minimal Top Bar: Theme Toggle */}
+      <header className="relative z-20 flex items-center justify-end px-5 py-5 sm:px-8">
         <div
           role="group"
           aria-label="Pilih tema tampilan"
