@@ -88,6 +88,12 @@
   }
 }
 
+@property --spot-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer utilities {
   .bg-hatched-pattern {
     background-image: repeating-linear-gradient(
@@ -97,6 +103,31 @@
       var(--hatch-stripe) 4px,
       var(--hatch-stripe) 7px
     );
+  }
+
+  .login-spotlight-mask {
+    --spot-r: 0px;
+    -webkit-backdrop-filter: blur(11px);
+    backdrop-filter: blur(11px);
+    transition: --spot-r 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-mask-image: radial-gradient(
+      circle var(--spot-r) at var(--spot-x, -999px) var(--spot-y, -999px),
+      transparent 0%,
+      rgba(0, 0, 0, 0.25) 45%,
+      rgba(0, 0, 0, 0.82) 74%,
+      black 100%
+    );
+    mask-image: radial-gradient(
+      circle var(--spot-r) at var(--spot-x, -999px) var(--spot-y, -999px),
+      transparent 0%,
+      rgba(0, 0, 0, 0.25) 45%,
+      rgba(0, 0, 0, 0.82) 74%,
+      black 100%
+    );
+  }
+
+  .login-spotlight-mask[data-active="true"] {
+    --spot-r: 230px;
   }
 
   .tabular-nums {
@@ -124,5 +155,21 @@
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+
+  .login-spotlight-mask,
+  .login-spotlight-mask[data-active="true"] {
+    --spot-r: 0px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .login-spotlight-mask,
+  .login-spotlight-mask[data-active="true"] {
+    --spot-r: 0px;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 }
