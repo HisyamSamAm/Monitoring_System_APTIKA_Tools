@@ -6,5 +6,9 @@ build/
 .env.*
 !.env.example
 storage/screenshots/
+backend/storage/
+**/storage/screenshots/
 public/screenshots/
+figcraft/
+.superpowers/
 tsconfig.tsbuildinfo
