@@ -1,9 +1,9 @@
 # Variabel Environment & Panduan Deployment Free-Tier
 
 Konfigurasi ini mengacu pada branch tunggal `master` setelah refactoring arsitektur **tanpa Redis/BullMQ**:
-- **Frontend:** Vercel (Hobby / Free Tier)
-- **Backend API & Workers:** Railway (Free/Hobby <= 512 MB RAM) atau VPS/Docker
-- **Database & Storage Opsional:** Supabase PostgreSQL Free (500 MB) + Supabase Storage Free (1 GB)
+- **Frontend:** Railway (Next.js / Railpack, root directory `/`)
+- **Backend API & Workers:** Railway (`backend/Dockerfile`, root directory `/backend`)
+- **Database & Storage:** Supabase PostgreSQL Free (500 MB, schema privat `aptika`) + Supabase Storage Free (1 GB, bucket privat `screenshots`)
 - **Bot WhatsApp (Opsional):** Layanan Railway terpisah (`wa-bot-riset/Dockerfile`) dengan volume `/data`
 
 ---
@@ -30,7 +30,7 @@ Konfigurasi ini mengacu pada branch tunggal `master` setelah refactoring arsitek
 | --- | --- | --- |
 | `DATABASE_URL` | Ya | Connection string PostgreSQL (Rahasia). |
 | `JWT_SECRET` | Ya | Rahasia acak minimal 32 karakter untuk signing JWT HS256 & URL screenshot HMAC. Tidak ada fallback default. |
-| `CORS_ORIGIN` | Ya (Prod) | Daftar origin frontend dipisah koma, mis. `https://monitoring-aptika.vercel.app`. |
+| `CORS_ORIGIN` | Ya (Prod) | Daftar origin frontend dipisah koma, mis. `https://frontend-production-xxxx.up.railway.app`. |
 | `NODE_ENV` | Ya (Prod) | `production` |
 | `PORT` | Opsional | Default `3001` (Railway menyuntikkan otomatis). |
 | `SCREENSHOTS_ENABLED` | Opsional | Default `false` pada Dockerfile free-tier (hemat RAM <= 100 MB). Set `true` hanya jika build dengan `--build-arg INSTALL_PLAYWRIGHT=true` pada host >= 1 GB RAM. |
@@ -48,11 +48,11 @@ Konfigurasi ini mengacu pada branch tunggal `master` setelah refactoring arsitek
 
 ---
 
-## 3. Frontend Next.js (Vercel)
+## 3. Frontend Next.js (Railway)
 
 | Variabel | Wajib | Keterangan |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | Ya | Origin HTTPS backend tanpa trailing `/api`, mis. `https://api-monitoring.up.railway.app`. Set untuk environment **Production** dan **Preview**. |
+| `NEXT_PUBLIC_API_URL` | Ya | Origin HTTPS backend tanpa trailing `/api`, mis. `https://backend-production-xxxx.up.railway.app`. Di-bake saat `next build`. |
 
 ---
 

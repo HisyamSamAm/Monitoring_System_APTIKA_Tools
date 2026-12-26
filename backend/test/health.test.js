@@ -117,11 +117,3 @@ test("GET /api/health/ready returns 503 when the database client throws synchron
     status: "error",
   });
 });
-
-test("Vercel serverless entrypoint loads cleanly without Redis and serves liveness", async () => {
-  const serverlessApp = require("../api/index");
-  const response = await request(serverlessApp, "/api/health/live");
-
-  assert.equal(response.status, 200);
-  assert.equal(response.body.status, "ok");
-});
