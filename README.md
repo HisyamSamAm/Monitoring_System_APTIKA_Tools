@@ -14,6 +14,7 @@ Platform pemantauan ketersediaan (*uptime*), respons HTTP/HTTPS, sertifikat SSL/
 - **Tangkapan Layar & Auto-Cleanup (14 / 30 Hari):** Satu pool Chromium (`chromiumPool`, maks. 2 concurrency) dengan proteksi SSRF termasuk validasi setiap hop HTTP redirect, penyimpanan WebP lokal atau Supabase Storage, URL bertanda tangan HMAC, dan pembersihan otomatis oleh `retentionWorker`.
 - **Keamanan & RBAC 4 Peran:** JWT strict HS256 (`ADMIN` / Super Admin, `ADMIN_OPD`, `OPERATOR`, dan `PIMPINAN` read-only), proteksi SSRF, `helmet`, `CORS_ORIGIN`, rate limiting, dan `SuperAdminGuard` di sisi UI.
 - **Bot WhatsApp (`wa-bot-riset`, Opsional):** Notifikasi otomatis berbasis Baileys (tanpa headless browser) dengan autentikasi fail-closed dan antrean anti-ban.
+- **Antarmuka Dual-Mode & Aksesibilitas:** Halaman login *split-card*, *design tokens* dual-mode dengan `next/font`, serta penyesuaian kontras warna WCAG.
 
 ---
 
@@ -69,7 +70,7 @@ Pilih salah satu metode (HTTPS atau SSH):
 
 ```powershell
 # Menggunakan HTTPS
-git clone https://github.com/HisyamSamAm/Monitoring_System_APTIKA_Tools.git
+git clone [https://github.com/HisyamSamAm/Monitoring_System_APTIKA_Tools.git](https://github.com/HisyamSamAm/Monitoring_System_APTIKA_Tools.git)
 cd Monitoring_System_APTIKA_Tools
 
 # Atau menggunakan SSH (jika SSH key GitHub sudah dikonfigurasi)
@@ -139,7 +140,7 @@ PORT=3001
 NODE_ENV=development
 
 # Origin frontend Next.js yang diizinkan mengakses API
-CORS_ORIGIN="http://localhost:3000,http://127.0.0.1:3000"
+CORS_ORIGIN="http://localhost:3000,[http://127.0.0.1:3000](http://127.0.0.1:3000)"
 
 # Konfigurasi worker & retensi
 CHECK_CONCURRENCY=25
@@ -155,7 +156,7 @@ ALLOW_PRIVATE_TARGETS=false
 
 # Bot WhatsApp (biarkan false jika belum menjalankan wa-bot-riset)
 WA_ALERTS_ENABLED=false
-WA_BOT_URL="http://127.0.0.1:3005"
+WA_BOT_URL="[http://127.0.0.1:3005](http://127.0.0.1:3005)"
 WA_BOT_API_KEY="CHANGE_ME_MATCH_BOT_API_KEY"
 WA_ALERT_TARGETS=""
 WA_ALERT_MODE=summary
@@ -338,7 +339,7 @@ Jalankan bagian ini hanya jika Anda ingin mengaktifkan notifikasi alert & chatbo
 3. **Aktifkan di `backend/.env`:**
    ```dotenv
    WA_ALERTS_ENABLED=true
-   WA_BOT_URL="http://127.0.0.1:3005"
+   WA_BOT_URL="[http://127.0.0.1:3005](http://127.0.0.1:3005)"
    WA_BOT_API_KEY="KUNCI_YANG_SAMA_DENGAN_API_KEY_BOT"
    WA_ALERT_TARGETS="628xxxxxxxxxx"
    ```
@@ -412,6 +413,15 @@ Pop-Location
 | Frontend gagal memanggil API (CORS error) | Origin frontend tidak ada di `CORS_ORIGIN` `backend/.env` | Tambahkan URL frontend (mis. `http://localhost:3000`) ke `CORS_ORIGIN`, lalu restart backend |
 | Port `3000` atau `3001` sudah dipakai (`EADDRINUSE`) | Proses Node sebelumnya masih berjalan di latar | Hentikan proses lama atau ubah `PORT` di `backend/.env` (dan samakan `NEXT_PUBLIC_API_URL` di `.env.local`) |
 | `wa-bot-riset` error `Cannot find package 'express'` | Dependency di folder `wa-bot-riset` belum di-install | Jalankan `npm --prefix wa-bot-riset ci` |
+
+---
+
+## Live Deployment (Railway)
+
+- **Frontend Dashboard:** https://frontend-production-9f80d1e2.up.railway.app/
+- **Backend API (Health Check):** https://backend-production-98b2bda2.up.railway.app/api/health/live
+
+> Untuk akses akun uji/operasional, silakan hubungi pengelola repositori. Jangan mencantumkan kredensial pada dokumentasi publik.
 
 ---
 
